@@ -28,12 +28,9 @@
  * (DeepBioModal); this page adds the top bar, section nav and related people.
  */
 
-import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n';
 import { useEnrichedPeople } from '@/lib/data/enriched';
-import type { DeepBio } from '@/lib/deepBio';
-import { fetchDeepBio } from '@/lib/deepBio';
 import { LoadingSpinner } from '@/components/deep-bio/DeepBioTabs';
 import RelatedPeople from '@/components/profile/RelatedPeople';
 import FamilyLink from '@/components/profile/FamilyLink';
@@ -41,24 +38,19 @@ import ProfileTopBarV2 from '@/components/profile-v2/ProfileTopBarV2';
 import ProfileBodyV2 from '@/components/profile-v2/ProfileBodyV2';
 import SectionNavV2 from '@/components/profile-v2/SectionNavV2';
 import { NAV_ITEMS, SECTION } from '@/components/profile-v2/sections';
+import { useProfileBio } from '@/components/profile-v2/useProfileBio';
 
 export default function ProfilePage() {
-  const params = useParams();
+  const { id } = useParams<{ id: string }>();
+  return <ProfileReading key={id} personId={id} />;
+}
+
+function ProfileReading({ personId }: { personId: string }) {
   const router = useRouter();
   const { lang } = useLanguage();
   const { people, loading: peopleLoading } = useEnrichedPeople();
-  const [bio, setBio] = useState<DeepBio | null>(null);
-  const [bioLoading, setBioLoading] = useState(true);
-
-  const personId = params.id as string;
+  const bioRead = useProfileBio(personId);
   const person = people.find(p => p.id === personId);
-
-  useEffect(() => {
-    fetchDeepBio(personId).then(data => {
-      setBio(data);
-      setBioLoading(false);
-    });
-  }, [personId]);
 
   if (peopleLoading) {
     return (
@@ -89,12 +81,12 @@ export default function ProfilePage() {
         {/* Section nav in the left margin — xl+ only, where there is room
             beside the 896px column. */}
         <div className="hidden xl:block absolute right-full top-0 bottom-0 mr-4 w-36">
-          <SectionNavV2 items={NAV_ITEMS[lang === 'ko' ? 'ko' : 'en']} lang={lang} rescanKey={bio} />
+          <SectionNavV2 items={NAV_ITEMS[lang === 'ko' ? 'ko' : 'en']} lang={lang} rescanKey={bioRead.state} />
         </div>
 
         {/* Hero → chart → reading → 대운 → background → rest of the bio.
             Shared with the profile overlay (DeepBioModal). */}
-        <ProfileBodyV2 person={person} bio={bio} bioLoading={bioLoading} displayName={displayName} lang={lang} />
+        <ProfileBodyV2 person={person} bioRead={bioRead} displayName={displayName} lang={lang} />
 
         <div id={SECTION.related} className="scroll-mt-20">
           <FamilyLink personId={person.id} />

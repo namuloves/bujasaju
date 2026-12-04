@@ -14,7 +14,8 @@ import Link from 'next/link';
 import type { EnrichedPerson } from '@/lib/saju/types';
 import { useLanguage } from '@/lib/i18n';
 import { industryToKorean } from '@/components/FilterPanel';
-import { fetchDeepBioV2, hasDeepBioV2Sync } from '@/lib/deepBio';
+import { hasDeepBioV2Sync } from '@/lib/deepBio';
+import { fetchMatchBioPreview } from '@/lib/matchBioPreview';
 import { rewriteUsdToKrwInline, USD_TO_KRW } from '@/lib/usdToKrw';
 import Portrait from '@/components/profile-v2/Portrait';
 
@@ -254,83 +255,6 @@ function cleanBlurb(raw: string, person: EnrichedPerson, displayName: string): s
 }
 
 /**
- * Build a Korean blurb from a v2 deep bio.
- *
- * v2 records have inconsistent fill levels — some entries have a long
- * `capitalOrigin.descriptionKo` paragraph (윤동한), others stuff one key
- * sentence in `capitalOrigin.explanationKo` and leave a much richer
- * `careerTimeline` (노먼 에드워즈). We walk a priority chain that prefers
- * paragraph-grade copy first, then stitches a paragraph from the
- * career timeline when only short keyword copy is available.
- *
- * The on-disk records have also drifted from the published TypeScript
- * schema, so everything is read through `unknown` casts.
- */
-function blurbFromDeepBioV2(bio: unknown): string {
-  if (!bio || typeof bio !== 'object') return '';
-  const b = bio as Record<string, unknown>;
-  const cap = (s: string) => (s.length > 320 ? s.slice(0, 318).trimEnd() + '…' : s);
-
-  // 1) Paragraph-grade capitalOrigin description (윤동한, 이명희).
-  const co = b.capitalOrigin as Record<string, unknown> | undefined;
-  const coLong = (() => {
-    const desc = (co?.descriptionKo ?? co?.explanationKo) as string | undefined;
-    const trimmed = desc?.trim() ?? '';
-    return trimmed.length >= 50 ? trimmed : '';
-  })();
-  if (coLong) return cap(coLong);
-
-  // 2) Paragraph-grade childhood.summaryKo.
-  const child = b.childhood as Record<string, unknown> | undefined;
-  const childSummary = (child?.summaryKo as string | undefined)?.trim() ?? '';
-  if (childSummary.length >= 50) return cap(childSummary);
-
-  // 3) Stitch a paragraph from careerTimeline + a one-line wrapper.
-  //    e.g. 노먼 → "1983년 캘거리 로펌 합류; 에너지 투자 경력 시작. 1989년 ...
-  //    2010년 CNRL이 캐나다 최대 석유·가스 생산자 중 하나가 됨."
-  const timeline = b.careerTimeline as Array<Record<string, unknown>> | undefined;
-  if (Array.isArray(timeline) && timeline.length > 0) {
-    const sentences: string[] = [];
-    // Up to 4 events, only ones with a Korean event description.
-    for (const e of timeline.slice(0, 4)) {
-      const year = e.year;
-      const ev = (e.eventKo as string | undefined)?.trim();
-      if (!ev) continue;
-      const yearStr = typeof year === 'number' ? `${year}년 ` : '';
-      // Make sure each fragment ends with a period.
-      const punctuated = /[.!?。]$/.test(ev) ? ev : `${ev}.`;
-      sentences.push(`${yearStr}${punctuated}`);
-    }
-    if (sentences.length >= 2) {
-      // Prepend the keyword line from capitalOrigin if it's short — it
-      // often summarises the whole story in 5 words.
-      const coShort = (co?.descriptionKo ?? co?.explanationKo) as string | undefined;
-      const lead = coShort?.trim();
-      const head = lead && lead.length > 0 && lead.length < 50
-        ? (/[.!?。]$/.test(lead) ? `${lead} ` : `${lead}. `)
-        : '';
-      return cap(head + sentences.join(' '));
-    }
-  }
-
-  // 4) Last resort: short capitalOrigin or childhood notes — these are
-  //    barely sentences but better than nothing for sparser records.
-  const coShort = ((co?.descriptionKo ?? co?.explanationKo) as string | undefined)?.trim() ?? '';
-  if (coShort) return coShort;
-  const childEarly = (child?.earlyLifeKo as string | undefined)?.trim() ?? '';
-  if (childEarly) return cap(childEarly);
-  const capType = (child?.capitalTypeKo as string | undefined)?.trim() ?? '';
-  if (capType) return capType;
-
-  return '';
-}
-
-/**
- * "How they made their money" — prefer the real biography (bioKo first,
- * then bio) so the row reflects ground truth. Fall back to a generated
- * sentence built from industry / company only when the bio is unusable.
- */
-/**
  * Stitch a one-sentence "context" tail onto an enriched bioKo so rows
  * without a v2 deep bio aren't dramatically shorter than rows that have
  * one. We add only facts that come straight from the dataset (industry,
@@ -370,13 +294,12 @@ function bioContextTailKo(person: EnrichedPerson): string {
   return fragments.join(' ');
 }
 
-function wealthStoryKo(person: EnrichedPerson, lang: string, deepBioV2?: unknown): string {
+function wealthStoryKo(person: EnrichedPerson, lang: string, blurbKo: string): string {
   if (lang !== 'ko') return '';
 
   // 0) Deep bio v2 (highest fidelity — has founding year, milestones).
   //    e.g. 윤동한 → "1990년 미국 KOLMAR와 합작으로 '한국콜마' 창업…"
-  const fromDeep = blurbFromDeepBioV2(deepBioV2);
-  if (fromDeep) return fromDeep;
+  if (blurbKo) return blurbKo;
 
   // 1) Korean bio — most informative for entries without a deep bio.
   //    We append a one-sentence context tail (industry, birth year,
@@ -432,15 +355,15 @@ function Top3Row({
   selectedId: string | null | undefined;
   lang: string;
 }) {
-  const [deepBio, setDeepBio] = useState<unknown>(null);
+  const [blurbKo, setBlurbKo] = useState('');
 
   // Only kick off the fetch if the index says we have a v2 bio for this
   // person — saves a 404 round-trip for entries that aren't covered yet.
   useEffect(() => {
     let cancelled = false;
     if (hasDeepBioV2Sync(person.id)) {
-      fetchDeepBioV2(person.id).then((b) => {
-        if (!cancelled) setDeepBio(b);
+      fetchMatchBioPreview(person.id).then((preview) => {
+        if (!cancelled) setBlurbKo(preview?.blurbKo ?? '');
       });
     }
     return () => {
@@ -453,7 +376,7 @@ function Top3Row({
     lang === 'ko' ? (person.nameKo || person.name) : person.name,
   );
   const meta = metaLineKo(person, lang);
-  const rawBlurb = wealthStoryKo(person, lang, deepBio);
+  const rawBlurb = wealthStoryKo(person, lang, blurbKo);
   const cleaned = cleanBlurb(rawBlurb, person, displayName);
   // Sync any "$X billion" / "X억 달러" inside the blurb to the same 조원
   // figure shown next to the photo — keeps the row from contradicting

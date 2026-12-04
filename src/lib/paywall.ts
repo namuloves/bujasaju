@@ -4,7 +4,7 @@
  * Visitors get FREE_PROFILE_VIEWS distinct profiles, after which they're
  * asked for an email to continue. Giving one sets a long-lived cookie and
  * lifts the limit — there are no passwords or accounts, which keeps friction
- * low and reuses the /api/subscribe flow that already backs the match gate.
+ * low and reuses the /api/unlock flow that already backs the match gate.
  *
  * WHY THE QUOTA APPLIES TO CRAWLERS TOO: serving Googlebot unlimited pages
  * while walling humans is cloaking, which Google can penalise. Google's

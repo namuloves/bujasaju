@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EnrichedPerson, SajuResult } from '@/lib/saju/types';
-import { fetchDeepBio, hasDeepBioSync } from '@/lib/deepBio';
+import { hasDeepBioSync } from '@/lib/deepBio';
+import { fetchMatchBioPreview } from '@/lib/matchBioPreview';
 import { sanitizeSummaryText } from '@/lib/sanitizeSummary';
 
 /**
@@ -76,40 +77,15 @@ function startStream(
 
   (async () => {
     try {
-      // Fetch deep bios for top 3 matches that have them (in parallel)
+      // Fetch the supporting facts for top matches without opening full profiles.
       const top12 = matches.slice(0, 12);
       const bioPromises = top12.slice(0, 3)
         .filter((m) => hasDeepBioSync(m.id))
         .map(async (m) => {
-          const bio = await fetchDeepBio(m.id);
-          if (!bio) return null;
-          const ko = (a?: string, b?: string) => a || b || '';
-          return {
-            id: m.id,
-            snippet: {
-              childhood: ko(bio.childhood?.earlyLifeKo, bio.childhood?.earlyLife),
-              careerHighlights: bio.careerTimeline
-                .filter((e) => e.eventKo || e.event)
-                .slice(0, 3)
-                .map((e) => `${e.year}: ${ko(e.eventKo, e.event)}`)
-                .join('. '),
-              failures: bio.failures
-                .slice(0, 2)
-                .map((f) => ko(f.descriptionKo, f.description))
-                .join('. '),
-              knownFor: ko(bio.personalTraits?.knownForKo, bio.personalTraits?.knownFor),
-              quotes: bio.quotes
-                .slice(0, 1)
-                .map((q) => `"${ko(q.textKo, q.text)}"`)
-                .join(''),
-            },
-          };
+          const preview = await fetchMatchBioPreview(m.id);
+          return [m.id, preview?.snippet] as const;
         });
-      const bioResults = (await Promise.all(bioPromises)).filter(Boolean) as Array<{
-        id: string;
-        snippet: { childhood?: string; careerHighlights?: string; failures?: string; knownFor?: string; quotes?: string };
-      }>;
-      const bioMap = new Map(bioResults.map((b) => [b.id, b.snippet]));
+      const bioMap = new Map(await Promise.all(bioPromises));
 
       const res = await fetch('/api/saju-summary', {
         method: 'POST',

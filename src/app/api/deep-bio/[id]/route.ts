@@ -1,36 +1,28 @@
 import { readFile } from 'node:fs/promises';
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { rateLimit, getIp } from '@/lib/rateLimit';
 import { deepBioV1Path, deepBioV2Path } from '@/lib/data/paths';
 import { isSearchCrawlerIp } from '@/lib/searchCrawlers';
+import type { DeepBio } from '@/lib/deepBio';
+import { buildMatchBioPreview } from '@/lib/matchBioPreview';
+import {
+  UNLOCK_COOKIE,
+  VIEWS_COOKIE,
+  VIEWS_MAX_AGE,
+  evaluateAccess,
+  parseViewedIds,
+  serializeViewedIds,
+} from '@/lib/paywall';
 
 /**
- * GET /api/deep-bio/[id]?v=2
- *
- * Serves one researched deep bio. These are the most valuable content on the
- * site (1,736 v2 + 824 v1 files, ~28MB total) and used to sit in `public/`,
- * where they were static assets — proxy.ts never saw those requests, so all
- * of them could be enumerated straight off the CDN with no rate limit.
- *
- * `v=2` selects the richer v2 bio, anything else the v1. The caller already
- * knows which exist from the public deep-bio-index.json (29KB of bare IDs,
- * no content), so this route doesn't need to probe both.
- *
- * HEAD is supported for the existence preflight in deepBio.ts:hasDeepBio().
- *
- * Rate limit is generous — a single profile view legitimately fetches one
- * bio, but a reader clicking through many people in a session is normal.
- * It's set to make enumerating all ~2,500 bios slow, not to police browsing.
- * Bulk downloads that used to take one wget now take hours and show up in
- * the logs.
- *
- * Cost note: this moves bios off the CDN and onto function invocations, so
- * `s-maxage` lets Vercel's edge absorb repeat views of popular profiles.
+ * POST opens a reading and records it in the browser's meter. It prefers v2.
+ * GET ?preview=match serves only the information used by Match result cards
+ * and summaries. HEAD and GET never use a free view.
  */
 
 export const runtime = 'nodejs';
 
-/** Per-IP cap. See rationale above. */
+/** Rate limit shared by reads, Match previews, and existence checks. */
 const MAX_PER_WINDOW = 60;
 const WINDOW_SECONDS = 60;
 
@@ -41,6 +33,11 @@ const WINDOW_SECONDS = 60;
  * rather than by sanitising after the fact.
  */
 const ID_RE = /^\d{1,12}$/;
+const PRIVATE_HEADERS = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'private, no-store',
+  'X-Robots-Tag': 'noindex',
+};
 
 /**
  * Per-IP limit, skipped for search engine crawlers (by published IP range,
@@ -63,9 +60,7 @@ async function loadBio(id: string, wantV2: boolean): Promise<string | null> {
   }
 }
 
-export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-
+async function validateRequest(req: NextRequest, id: string) {
   if (!ID_RE.test(id)) {
     return Response.json({ error: 'invalid_id' }, { status: 400 });
   }
@@ -73,23 +68,88 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (!(await withinLimit(req))) {
     return Response.json({ error: 'too_many_requests' }, { status: 429 });
   }
+}
 
+function getAccessState(req: NextRequest) {
+  return {
+    viewedIds: parseViewedIds(req.cookies.get(VIEWS_COOKIE)?.value),
+    unlocked: req.cookies.get(UNLOCK_COOKIE)?.value === '1',
+  };
+}
+
+function excerpt(text: string | undefined) {
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  return trimmed.length > 240 ? `${trimmed.slice(0, 240).trimEnd()}…` : trimmed;
+}
+
+export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const invalid = await validateRequest(req, id);
+  if (invalid) return invalid;
+
+  const raw = (await loadBio(id, true)) ?? (await loadBio(id, false));
+  if (raw === null) {
+    return Response.json({ error: 'not_found' }, { status: 404 });
+  }
+
+  const state = getAccessState(req);
+  const { allowed, nextViewedIds } = evaluateAccess({ profileId: id, ...state });
+  if (!allowed) {
+    const bio = JSON.parse(raw) as DeepBio;
+    const milestone = bio.careerTimeline?.find((event) => event.event?.trim() || event.eventKo?.trim());
+    return Response.json(
+      {
+        error: 'reading_locked',
+        preview: {
+          excerpt: excerpt(bio.personalTraits?.knownFor || bio.childhood?.earlyLife || milestone?.event),
+          excerptKo: excerpt(bio.personalTraits?.knownForKo || bio.childhood?.earlyLifeKo || milestone?.eventKo),
+        },
+      },
+      { status: 403, headers: PRIVATE_HEADERS },
+    );
+  }
+
+  const response = new NextResponse(raw, { headers: PRIVATE_HEADERS });
+  if (nextViewedIds.length > state.viewedIds.length) {
+    response.cookies.set(VIEWS_COOKIE, serializeViewedIds(nextViewedIds), {
+      path: '/',
+      maxAge: VIEWS_MAX_AGE,
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    });
+  }
+  return response;
+}
+
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const invalid = await validateRequest(req, id);
+  if (invalid) return invalid;
+
+  if (req.nextUrl.searchParams.get('preview') === 'match') {
+    const v2 = await loadBio(id, true);
+    const raw = v2 ?? (await loadBio(id, false));
+    if (raw === null) return Response.json({ error: 'not_found' }, { status: 404 });
+    return Response.json(buildMatchBioPreview(raw, v2 !== null), {
+      headers: {
+        'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
+        'X-Robots-Tag': 'noindex',
+      },
+    });
+  }
+
+  const { viewedIds, unlocked } = getAccessState(req);
+  if (!unlocked && !viewedIds.includes(id)) {
+    return Response.json({ error: 'reading_locked' }, { status: 403, headers: PRIVATE_HEADERS });
+  }
   const wantV2 = req.nextUrl.searchParams.get('v') === '2';
   const raw = await loadBio(id, wantV2);
   if (raw === null) {
     return Response.json({ error: 'not_found' }, { status: 404 });
   }
 
-  // Pass the stored JSON through verbatim — it's already the exact shape the
-  // client expects, so parsing and re-serializing would only cost CPU.
-  return new Response(raw, {
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
-      // Crawlers may fetch this to render profiles; don't index the JSON.
-      'X-Robots-Tag': 'noindex',
-    },
-  });
+  return new Response(raw, { headers: PRIVATE_HEADERS });
 }
 
 /** Existence check without transferring the body (deepBio.ts:hasDeepBio). */

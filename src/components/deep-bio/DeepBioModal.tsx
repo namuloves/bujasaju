@@ -21,10 +21,9 @@ import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from '
 import { createPortal } from 'react-dom';
 import { useLanguage } from '@/lib/i18n';
 import type { EnrichedPerson, SajuResult } from '@/lib/saju/types';
-import type { DeepBio } from '@/lib/deepBio';
-import { fetchDeepBio } from '@/lib/deepBio';
 import ProfileTopBarV2 from '../profile-v2/ProfileTopBarV2';
 import ProfileBodyV2 from '../profile-v2/ProfileBodyV2';
+import { useProfileBio } from '../profile-v2/useProfileBio';
 
 /** "전체 페이지" target — the profile page, same v2 design as the overlay.
  *  A plain <a>, so the full load goes through the free-view meter. */
@@ -60,11 +59,14 @@ function useIsDesktop() {
 }
 
 /** Responsive profile overlay: bottom sheet on mobile, centered modal on desktop. */
-export default function DeepBioModal({ person, onClose }: Props) {
+export default function DeepBioModal(props: Props) {
+  return <ProfileOverlay key={props.person.id} {...props} />;
+}
+
+function ProfileOverlay({ person, onClose }: Props) {
   const { lang } = useLanguage();
   const isDesktop = useIsDesktop();
-  const [bio, setBio] = useState<DeepBio | null>(null);
-  const [loading, setLoading] = useState(true);
+  const bioRead = useProfileBio(person.id);
   const [visible, setVisible] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragY, setDragY] = useState(0);
@@ -72,18 +74,6 @@ export default function DeepBioModal({ person, onClose }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const closingRef = useRef(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchDeepBio(person.id).then(data => {
-      if (cancelled) return;
-      setBio(data);
-      setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [person.id]);
 
   // Animate in
   useEffect(() => {
@@ -208,8 +198,7 @@ export default function DeepBioModal({ person, onClose }: Props) {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-12">
         <ProfileBodyV2
           person={person}
-          bio={bio}
-          bioLoading={loading}
+          bioRead={bioRead}
           displayName={displayName}
           lang={lang}
           anchors={false}

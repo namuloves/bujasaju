@@ -220,9 +220,8 @@ export default async function ProfileLayout({ params, children }: Props) {
   // the free sample, and the JSON-LD below is emitted either way so a walled
   // page still carries its structured data.
   //
-  // NOTE: the cookie can only be *written* in a Route Handler or Server
-  // Action, not while rendering. The counter is therefore advanced by
-  // proxy.ts on navigation; here we only read it and decide.
+  // The deep-bio POST records an actual read. Checking here keeps the
+  // standalone wall available without charging a view for Next.js prefetches.
   const cookieStore = await cookies();
   const unlocked = cookieStore.get(UNLOCK_COOKIE)?.value === '1';
   const viewedIds = parseViewedIds(cookieStore.get(VIEWS_COOKIE)?.value);

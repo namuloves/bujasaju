@@ -10,11 +10,12 @@
  * and anything page-only (section nav, family link, related people).
  */
 
-import type { DeepBio, SajuConnection } from '@/lib/deepBio';
+import type { SajuConnection } from '@/lib/deepBio';
 import { hasStructuredReading } from '@/lib/deepBio';
 import type { EnrichedPerson } from '@/lib/saju/types';
 import { LoadingSpinner, EmptyBioState, ko } from '@/components/deep-bio/DeepBioTabs';
 import DeepBioContent from '@/components/deep-bio/DeepBioContent';
+import ProfileWall from '@/components/paywall/ProfileWall';
 import DaewoonStrip from '@/components/profile/DaewoonStrip';
 import CompareWithUser from '@/components/profile/CompareWithUser';
 import ProfileHeroV2 from './ProfileHeroV2';
@@ -23,11 +24,11 @@ import BackgroundV2 from './BackgroundV2';
 import { SajuReadingV2, DaeunReadingList, startAgeFromReading } from './SajuReadingV2';
 import { SECTION } from './sections';
 import { useVisitorHasSaju } from './useVisitorHasSaju';
+import type { useProfileBio } from './useProfileBio';
 
 interface Props {
   person: EnrichedPerson;
-  bio: DeepBio | null;
-  bioLoading: boolean;
+  bioRead: ReturnType<typeof useProfileBio>;
   displayName: string;
   lang: string;
   /** Put the section ids on the sections, for the page's section nav.
@@ -35,7 +36,15 @@ interface Props {
   anchors?: boolean;
 }
 
-export default function ProfileBodyV2({ person, bio, bioLoading, displayName, lang, anchors = true }: Props) {
+export default function ProfileBodyV2({ person, bioRead, displayName, lang, anchors = true }: Props) {
+  const { state, retry, loadUnlockedBio } = bioRead;
+  const bio = state.status === 'full' ? state.bio : null;
+  const excerpt = state.status === 'locked'
+    ? ko(lang, state.preview.excerpt, state.preview.excerptKo)
+      || state.preview.excerptKo
+      || ko(lang, person.bio, person.bioKo)
+      || person.bioKo
+    : null;
   const visitorHasSaju = useVisitorHasSaju();
   const anchor = (id: string) => (anchors ? id : undefined);
 
@@ -70,6 +79,13 @@ export default function ProfileBodyV2({ person, bio, bioLoading, displayName, la
         lang={lang}
       />
 
+      {state.status === 'locked' && (
+        <div className="mt-8 space-y-4">
+          {excerpt && <p className="text-sm leading-relaxed text-gray-600">{excerpt}</p>}
+          <ProfileWall personName={displayName} onUnlocked={loadUnlockedBio} />
+        </div>
+      )}
+
       {reading && (
         <div id={anchor(SECTION.reading)} className="scroll-mt-20 mt-10">
           <SajuReadingV2 sc={reading} lang={lang} />
@@ -97,23 +113,35 @@ export default function ProfileBodyV2({ person, bio, bioLoading, displayName, la
       <BackgroundV2 id={anchor(SECTION.background)} person={person} bio={bio} lang={lang} />
 
       {/* Rest of the bio — character, timeline, setbacks, sources. */}
-      <div className="mt-10">
-        {bioLoading ? (
-          <LoadingSpinner />
-        ) : !bio ? (
-          <EmptyBioState lang={lang} />
-        ) : (
-          <DeepBioContent
-            bio={bio}
-            person={person}
-            lang={lang}
-            hideKeyFacts
-            hideSajuConnection={!!reading}
-            // The hero already shows this exact line under the name.
-            hideKnownFor={!!knownFor}
-          />
-        )}
-      </div>
+      {state.status !== 'locked' && (
+        <div className="mt-10">
+          {state.status === 'loading' && <LoadingSpinner />}
+          {state.status === 'missing' && <EmptyBioState lang={lang} />}
+          {state.status === 'error' && (
+            <div className="py-6 text-center text-sm text-gray-600">
+              <p role="alert">{lang === 'ko' ? '분석을 불러오지 못했어요.' : 'Could not load this profile.'}</p>
+              <button
+                type="button"
+                onClick={retry}
+                className="mt-2 font-medium text-gray-900 underline underline-offset-4"
+              >
+                {lang === 'ko' ? '다시 불러오기' : 'Retry loading profile'}
+              </button>
+            </div>
+          )}
+          {bio && (
+            <DeepBioContent
+              bio={bio}
+              person={person}
+              lang={lang}
+              hideKeyFacts
+              hideSajuConnection={!!reading}
+              // The hero already shows this exact line under the name.
+              hideKnownFor={!!knownFor}
+            />
+          )}
+        </div>
+      )}
     </>
   );
 }

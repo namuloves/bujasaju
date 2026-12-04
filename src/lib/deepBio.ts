@@ -310,29 +310,6 @@ export function hasStructuredReading(sc: SajuConnection | undefined): boolean {
   );
 }
 
-const cacheV2 = new Map<string, DeepBioV2 | null>();
-
-/**
- * Fetch a v2 deep bio by person ID. Returns null if not available.
- * Cached per session.
- */
-export async function fetchDeepBioV2(personId: string): Promise<DeepBioV2 | null> {
-  if (cacheV2.has(personId)) return cacheV2.get(personId) ?? null;
-  try {
-    const res = await fetch(`/api/deep-bio/${personId}?v=2`);
-    if (!res.ok) {
-      cacheV2.set(personId, null);
-      return null;
-    }
-    const data = (await res.json()) as DeepBioV2;
-    cacheV2.set(personId, data);
-    return data;
-  } catch {
-    cacheV2.set(personId, null);
-    return null;
-  }
-}
-
 /**
  * IDs of billionaires that have v2 deep bios in private-data/deep-bios-v2/.
  *
@@ -446,9 +423,6 @@ export function hasDeepBioV2Sync(personId: string): boolean {
 
 // ---------- v1 ----------
 
-// Cache fetched deep bios in memory
-const cache = new Map<string, DeepBio | null>();
-
 /**
  * IDs of billionaires that have v1 deep bio files in private-data/deep-bios/.
  *
@@ -507,53 +481,41 @@ export function hasDeepBioSync(personId: string): boolean {
   return v1Set.has(personId);
 }
 
-/**
- * Fetch a deep bio by person ID. Returns null if not available.
- * Results are cached so repeated opens don't re-fetch.
- */
-export async function fetchDeepBio(personId: string): Promise<DeepBio | null> {
-  if (cache.has(personId)) return cache.get(personId) ?? null;
+export type DeepBioAccess =
+  | { status: 'full'; bio: DeepBio }
+  | { status: 'locked'; preview: { excerpt: string; excerptKo: string } }
+  | { status: 'missing' };
 
-  // Wait for index to load so we know the actual disk contents
-  await loadDeepBioIndex();
+const pendingReads = new Map<string, Promise<DeepBioAccess>>();
+let readQueue = Promise.resolve();
 
-  // Validate against whitelist to prevent path traversal
-  if (!v1Set.has(personId) && !v2Set.has(personId)) {
-    cache.set(personId, null);
-    return null;
-  }
+/** Open an intentional reading. Background requests must use a preview instead. */
+export function openDeepBio(personId: string): Promise<DeepBioAccess> {
+  const pending = pendingReads.get(personId);
+  if (pending) return pending;
 
-  // Prefer v2 — it's a superset and carries richer fields (capitalOrigin,
-  // turningPoints, moneyMechanics) that the modal surfaces. Fall back to v1
-  // only when v2 isn't available.
-  if (v2Set.has(personId)) {
-    try {
-      const res = await fetch(`/api/deep-bio/${personId}?v=2`);
-      if (res.ok) {
-        const data = (await res.json()) as unknown as DeepBio;
-        cache.set(personId, data);
-        return data;
+  async function read(): Promise<DeepBioAccess> {
+    const res = await fetch(`/api/deep-bio/${encodeURIComponent(personId)}`, { method: 'POST' });
+    if (res.ok) return { status: 'full', bio: await res.json() as DeepBio };
+    if (res.status === 404) return { status: 'missing' };
+    if (res.status === 403) {
+      const data = await res.json() as { error: string; preview?: { excerpt: string; excerptKo: string } };
+      if (data.error === 'reading_locked' && data.preview) {
+        return { status: 'locked', preview: data.preview };
       }
-    } catch {
-      // fall through to v1
     }
+    throw new Error(`Failed to open profile (${res.status})`);
   }
 
-  if (v1Set.has(personId)) {
-    try {
-      const res = await fetch(`/api/deep-bio/${personId}`);
-      if (res.ok) {
-        const data: DeepBio = await res.json();
-        cache.set(personId, data);
-        return data;
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  cache.set(personId, null);
-  return null;
+  // Serialize opens so two requests don't update the meter from the same
+  // cookie snapshot. Web Locks also coordinate tabs on browsers that support it.
+  const result = typeof navigator !== 'undefined' && navigator.locks
+    ? Promise.resolve(navigator.locks.request('bujasaju-profile-meter', read))
+    : readQueue.then(read);
+  readQueue = result.then(() => undefined, () => undefined);
+  const tracked = result.finally(() => pendingReads.delete(personId));
+  pendingReads.set(personId, tracked);
+  return tracked;
 }
 
 // ---------- Full-text search ----------
@@ -573,10 +535,10 @@ export async function fetchDeepBio(personId: string): Promise<DeepBio | null> {
  */
 export async function hasDeepBio(personId: string): Promise<boolean> {
   await loadDeepBioIndex();
-  if (!v1Set.has(personId)) return false;
-  if (cache.has(personId)) return cache.get(personId) !== null;
+  const version = v2Set.has(personId) ? '?v=2' : '';
+  if (!version && !v1Set.has(personId)) return false;
   try {
-    const res = await fetch(`/api/deep-bio/${personId}`, { method: 'HEAD' });
+    const res = await fetch(`/api/deep-bio/${personId}${version}`, { method: 'HEAD' });
     return res.ok;
   } catch {
     return false;
