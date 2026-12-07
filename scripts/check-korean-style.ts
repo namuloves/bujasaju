@@ -126,7 +126,7 @@ if (fs.existsSync(iljuFile)) {
 // ── 2. UI string literals ──────────────────────────────────────────────────
 const LITERAL = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
 // AI prompt builders contain example phrases in every register on purpose.
-const UI_SKIP = [/src\/app\/api\/saju-(deep-)?summary\//, /src\/app\/api\/send-match-email\//];
+const UI_SKIP = [/src\/app\/api\/saju-(deep-)?summary\//, /src\/app\/api\/send-match-email\//, /src\/lib\/aiKoreanStyle\.ts$/];
 
 function walkSrc(dir: string) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
