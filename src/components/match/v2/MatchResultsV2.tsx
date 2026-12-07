@@ -77,6 +77,11 @@ const NATIONALITY_KO: Record<string, string> = {
   HK: '홍콩', TW: '대만', TH: '태국', MX: '멕시코', IL: '이스라엘', ID: '인도네시아',
 };
 
+/** House style: no em dashes. One after a sentence end becomes a full stop, any other a comma. */
+function noDash(text: string): string {
+  return text.replace(/(다|요)\s*—\s*/g, '$1. ').replace(/\s*—\s*/g, ', ');
+}
+
 function firstSentences(text: string | undefined | null, n: number): string {
   if (!text) return '';
   return text.trim().split(/(?<=[.!?。])\s+/).slice(0, n).join(' ').trim();
@@ -174,7 +179,7 @@ function useBlurb(person: EnrichedPerson | null): string {
   }, [person]);
   if (!person) return '';
   const raw = (fetched && fetched.id === person.id && fetched.text) || person.bioKo || '';
-  return rewriteUsdToKrwInline(firstSentences(raw, 2), person.netWorth);
+  return noDash(rewriteUsdToKrwInline(firstSentences(noDash(raw), 2), person.netWorth));
 }
 
 // ─── Shared styles ──────────────────────────────────────────────────────────
@@ -426,7 +431,7 @@ function useSajuReading(saju: Pillars): { text: string; status: 'loading' | 'don
     return () => ctrl.abort();
   }, [k]);
   if (res.k !== k) return { text: '', status: 'loading' };
-  return { text: sanitizeSummaryText(res.text.trim().replace(/^["“]|["”]$/g, '')), status: res.status };
+  return { text: noDash(sanitizeSummaryText(res.text.trim().replace(/^["“]|["”]$/g, ''))), status: res.status };
 }
 
 function ReadingSkeleton() {
@@ -542,11 +547,11 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
   const reading = useSajuReading(me.saju);
 
   const plain = PLAIN[me.ilju];
-  const line = plain?.line ?? firstSentences(entry?.한줄요약, 1);
+  const line = plain?.line ?? firstSentences(noDash(entry?.한줄요약 ?? ''), 1);
   const traits = [
-    { label: '강점', text: plain?.strength ?? firstSentences(entry?.성격, 1) },
-    { label: '돈 버는 법', text: plain?.money ?? firstSentences(entry?.직업적성, 1) },
-    { label: '조심할 것', text: plain?.caution ?? firstCaution(entry?.주의점) },
+    { label: '강점', text: plain?.strength ?? firstSentences(noDash(entry?.성격 ?? ''), 1) },
+    { label: '돈 버는 법', text: plain?.money ?? firstSentences(noDash(entry?.직업적성 ?? ''), 1) },
+    { label: '조심할 것', text: plain?.caution ?? firstCaution(noDash(entry?.주의점 ?? '')) },
   ].filter((r) => r.text);
 
   const [gateOpen, setGateOpen] = useState(false);
@@ -615,7 +620,9 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
         { title: '재물·건강', body: entry.재물건강 },
         { title: '주의점', body: entry.주의점 },
         { title: '개운법', body: entry.개운법 },
-      ].filter((s) => s.body)
+      ]
+        .filter((s) => s.body)
+        .map((s) => ({ ...s, body: noDash(s.body) }))
     : [];
   const moreCount = Math.max(myIljuCount - top3.length, 0);
   const birth = birthLabel(userBirthday);
