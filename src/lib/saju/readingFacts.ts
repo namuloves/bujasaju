@@ -145,14 +145,12 @@ export function buildReadingFacts(saju: SajuResult['saju']): string {
     return i < 0 ? 99 : i;
   };
 
-  // Main chain: start at the best named flow (one leaving the most
-  // abundant 오행 wins a tie), then follow flows forward, up to 4 links.
-  const named = flows.filter((f) => flowName(f) && rank(f) < 99);
-  named.sort((x, y) => rank(x) - rank(y) || Number(most.includes(y.from.oh)) - Number(most.includes(x.from.oh)));
-  const chain: Array<{ from: Char; to: Char }> = [];
-  if (named.length) {
-    chain.push(named[0]);
-    const seen = new Set([named[0].from.pos, named[0].to.pos]);
+  // Main chain: from each named flow, follow flows forward (up to 4
+  // links). Keep the longest chain; a tie goes to the more important
+  // first flow, then to one that leaves the most abundant 오행.
+  const follow = (start: { from: Char; to: Char }) => {
+    const chain = [start];
+    const seen = new Set([start.from.pos, start.to.pos]);
     while (chain.length < 4) {
       const last = chain[chain.length - 1].to;
       const next = flows.find((f) => f.from.pos === last.pos && !seen.has(f.to.pos));
@@ -160,9 +158,17 @@ export function buildReadingFacts(saju: SajuResult['saju']): string {
       chain.push(next);
       seen.add(next.to.pos);
     }
-  } else if (flows.length) {
-    chain.push(flows.find((f) => most.includes(f.from.oh)) ?? flows[0]);
-  }
+    return chain;
+  };
+  const candidates = flows.filter((f) => rank(f) < 99).map(follow);
+  candidates.sort(
+    (x, y) =>
+      y.length - x.length ||
+      rank(x[0]) - rank(y[0]) ||
+      Number(most.includes(y[0].from.oh)) - Number(most.includes(x[0].from.oh)),
+  );
+  const chain: Array<{ from: Char; to: Char }> =
+    candidates[0] ?? (flows.length ? [flows.find((f) => most.includes(f.from.oh)) ?? flows[0]] : []);
 
   const out: string[] = [];
   out.push(`# 사주 원국 (일간 ${dayStem}${dayOh})`);
