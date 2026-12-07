@@ -13,7 +13,7 @@ import { getSipSin } from './tenGods';
 import type { CheonGan, JiJi, Ju, OHaeng, SajuResult } from './types';
 
 const OH_ORDER: OHaeng[] = ['목', '화', '토', '금', '수'];
-const OH_WORD: Record<OHaeng, string> = { 목: '나무', 화: '불', 토: '흙', 금: '쇠', 수: '물' };
+const OH_WORD: Record<OHaeng, string> = { 목: '나무', 화: '불', 토: '흙', 금: '금', 수: '물' };
 const GENERATES: Record<OHaeng, OHaeng> = { 목: '화', 화: '토', 토: '금', 금: '수', 수: '목' };
 const CONTROLS: Record<OHaeng, OHaeng> = { 목: '토', 화: '금', 토: '수', 금: '목', 수: '화' };
 
