@@ -36,6 +36,10 @@ const RevealAnimation = dynamic(
     ),
   },
 );
+const MatchResultsV2 = dynamic(
+  () => retryImport(() => import('./v2/MatchResultsV2')),
+  { ssr: false },
+);
 const MatchResults = dynamic(
   () => retryImport(() => import('./MatchResults')),
   {
@@ -261,10 +265,8 @@ export default function MatchTab() {
         <RevealAnimation saju={saju} onDone={() => setStep('results')} />
       )}
       {step === 'results' && saju && (
-        <MatchResults
+        <MatchResultsV2
           me={saju}
-          onReset={handleReset}
-          restored={resultsRestored}
           userBirthday={
             input?.mode === 'birthday'
               ? `${input.year}-${String(input.month).padStart(2, '0')}-${String(input.day).padStart(2, '0')}`
