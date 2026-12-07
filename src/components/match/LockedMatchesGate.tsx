@@ -472,10 +472,10 @@ function LockedRow({
     <>
       <div className="text-xs font-medium text-gray-400 w-5 shrink-0">#{rank}</div>
 
-      {/* Photo / placeholder. Avatar stays grey until unlocked — we
-          never load the real photo before the user submits. Both states
-          share the profile v2 photo shape (8px corners, no shadow), so the
-          row doesn't shift on unlock. */}
+      {/* Photo. Locked rows show the same photo faint and blurred, so
+          there is a face to want without giving the person away. Both
+          states share the profile v2 photo shape (8px corners, no shadow),
+          so the row doesn't shift on unlock. */}
       {unlocked ? (
         <Portrait
           person={person}
@@ -484,8 +484,10 @@ function LockedRow({
           textClass="text-xs"
         />
       ) : (
-        <div className="shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-gradient-to-br from-gray-200 to-gray-300 flex items-center justify-center">
-          <span className="text-base" aria-hidden>🔒</span>
+        <div className="shrink-0 w-10 h-10 rounded-lg overflow-hidden bg-gray-100" aria-hidden>
+          <div className="h-full w-full scale-125 opacity-50 blur-[5px]">
+            <Portrait person={person} lazy className="h-full w-full" textClass="text-xs" />
+          </div>
         </div>
       )}
 
