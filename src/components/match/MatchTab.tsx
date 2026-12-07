@@ -247,7 +247,7 @@ export default function MatchTab() {
   const saju = input ? computeSaju(input) : null;
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className={step === 'results' ? 'mx-auto max-w-[1200px]' : 'max-w-5xl mx-auto'}>
       {step === 'form' && (
         <BirthdayForm initial={input ?? undefined} onSubmit={handleFormSubmit} />
       )}
@@ -267,6 +267,7 @@ export default function MatchTab() {
       {step === 'results' && saju && (
         <MatchResultsV2
           me={saju}
+          onReset={handleReset}
           userBirthday={
             input?.mode === 'birthday'
               ? `${input.year}-${String(input.month).padStart(2, '0')}-${String(input.day).padStart(2, '0')}`
