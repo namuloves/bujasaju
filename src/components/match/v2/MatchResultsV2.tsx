@@ -2,29 +2,25 @@
 
 /**
  * MatchResultsV2 — the result page from the "다시 한 시안" canvas
- * (https://claude.ai/artifact/ELPFa5n41429icXemfPgf5, MobileV2 + DesktopV2).
- * Preview only: rendered at /dev/result-v2, not wired into MatchTab.
+ * (https://claude.ai/artifact/ELPFa5n41429icXemfPgf5, DesktopV2 + MobileV2).
  *
- * Order (both widths, centered first screen):
- *   1. 같은 일주 부자 사진 → "당신과 일주가 같은 부자는 / {직함} {이름}" → 국가·회사·자산
- *      → 당신의 사주 (십성은 "십성까지 보기") → 숫자 한 줄 → 버튼 두 개
- *   2. {일주} 일주는 이런 사람 — 한 줄, 키워드, 강점/돈 버는 법/조심할 것, 오행
- *   3. {일주} 일주 부자 더 보기 — 사진 + 바이오 카드, 잠금 해제
- *   4. {이름}과 나, 어디까지 같을까 — 비교표, 심층 풀이
- *   5. 풀이 전문 — 접힘
- *   6. 친구한테 보내기
+ * Desktop: first row = 같은 일주 부자 (wide, left) + 나와 부자의 사주 차트 (right).
+ * Mobile: one first card with the person, the side-by-side chart and the buttons.
+ * Then, both widths: 이런 사람 → 부자 더 보기 → 풀이 전문 → 친구한테 보내기.
+ *
+ * The chart puts my four pillars and the featured person's four pillars in
+ * one grid: a character in the same place in both charts is solid with a
+ * ring, every other one is a light tint, an unknown hour is "?".
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useEnrichedPeople } from '@/lib/data/enriched';
 import { matchBillionaires } from '@/lib/saju/match';
-import { STEM_TO_OHAENG, BRANCH_TO_OHAENG, getBongi } from '@/lib/saju/constants';
-import { getSipSin } from '@/lib/saju/tenGods';
+import { STEM_TO_OHAENG, BRANCH_TO_OHAENG } from '@/lib/saju/constants';
 import type { CheonGan, EnrichedPerson, JiJi, Ju, OHaeng, SajuResult } from '@/lib/saju/types';
 import { hasDeepBioV2Sync, loadDeepBioIndex } from '@/lib/deepBio';
 import { fetchMatchBioPreview } from '@/lib/matchBioPreview';
-import { DEFAULT_PALETTE, gradientFor } from '@/components/dev/ColorPicker';
 import { industryToKorean } from '@/components/FilterPanel';
 import { USD_TO_KRW, rewriteUsdToKrwInline } from '@/lib/usdToKrw';
 import LockedMatchesGate from '../LockedMatchesGate';
@@ -44,11 +40,10 @@ interface IljuEntry {
 }
 
 /** Plain-language copy per 일주. Only 정사 is written; others fall back. */
-const PLAIN: Record<string, { line: string; keywords: string[]; strength: string; money: string; caution: string }> = {
+const PLAIN: Record<string, { line: string; strength: string; money: string; caution: string }> = {
   정사: {
-    line: '용접기 불꽃 같은 혁명가형. 한번 정하면 끝까지 밀어붙여요.',
-    keywords: ['혁명가', '직설', '의리'],
-    strength: '의지와 주관이 뚜렷해요. 경쟁에서 쉽게 지지 않아요.',
+    line: '용접기 불꽃 같은 혁명가형이에요. 한번 정하면 끝까지 밀어붙여요.',
+    strength: '의지와 주관이 뚜렷해서 경쟁에서 쉽게 지지 않아요.',
     money: '남 밑에서 일하기보다 내 사업이나 전문직이 맞아요. 크게 벌지만 잃을 때도 크게 잃는 편이에요.',
     caution: '동업, 투기, 한방 투자는 피하세요. 말이 직설적이라 적이 생기기 쉬워요.',
   },
@@ -57,20 +52,22 @@ const PLAIN: Record<string, { line: string; keywords: string[]; strength: string
 /**
  * Short title shown before the name in the headline ("네이버 창업자 이해진").
  * There is no title field in the data yet, so only hand-checked ones are
- * listed; everyone else falls back to their company ("Amazon 매켄지 스콧").
+ * listed; everyone else shows the name alone with country · company under it.
  */
 const TITLE: Record<string, string> = {
   '2706': '네이버 창업자',
 };
 
-const JARGON = [
-  '비견', '겁재', '식신', '상관', '편재', '정재', '편관', '정관', '편인', '정인',
-  '장생', '목욕', '관대', '건록', '제왕', '양인', '백호', '괴강', '도화', '역마',
-  '화개', '공망', '귀인', '지장간', '생재',
-];
-
 const OHAENG_ORDER: OHaeng[] = ['목', '화', '토', '금', '수'];
 const OHAENG_WORD: Record<OHaeng, string> = { 목: '나무', 화: '불', 토: '흙', 금: '쇠', 수: '물' };
+const OH_COLOR: Record<OHaeng, string> = {
+  목: '#5EBA82',
+  화: '#F47873',
+  토: '#EEB059',
+  금: '#B8B8B8',
+  수: '#0087DB',
+};
+const ACCENT = '#1557c7';
 
 const NATIONALITY_KO: Record<string, string> = {
   US: '미국', KR: '한국', CN: '중국', JP: '일본', IN: '인도', FR: '프랑스', DE: '독일',
@@ -87,11 +84,6 @@ function firstSentences(text: string | undefined | null, n: number): string {
 function firstCaution(text: string | undefined): string {
   if (!text) return '';
   return firstSentences(text.split(/[②③④⑤⑥]/)[0].replace(/^[①\s]+/, ''), 1);
-}
-
-function hasBatchim(word: string): boolean {
-  const code = word.trim().slice(-1).charCodeAt(0);
-  return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
 }
 
 function displayName(p: EnrichedPerson): string {
@@ -113,6 +105,11 @@ function worthKo(netWorthB: number): string {
   const jo = eok / 10000;
   if (jo >= 1) return `${jo >= 10 ? Math.round(jo) : jo.toFixed(1)}조`;
   return `${Math.round(eok).toLocaleString('ko-KR')}억`;
+}
+
+function birthLabel(birthday: string | undefined): string {
+  const m = birthday ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthday) : null;
+  return m ? `양력 ${Number(m[1])}.${Number(m[2])}.${Number(m[3])}` : '';
 }
 
 function fallbackPhoto(name: string): string {
@@ -174,27 +171,28 @@ function useBlurb(person: EnrichedPerson | null): string {
   return rewriteUsdToKrwInline(firstSentences(raw, 2), person.netWorth);
 }
 
-// ─── Shared styles (one button pair, one card) ──────────────────────────────
+// ─── Shared styles ──────────────────────────────────────────────────────────
 
 const ENTER_CSS = `
-@keyframes v2-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.v2-enter { animation: v2-enter .6s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes v2-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.v2-enter { animation: v2-enter .7s cubic-bezier(.2,.7,.2,1) both; }
+.v2-enter2 { animation-delay: .08s; }
 @media (prefers-reduced-motion: reduce) { .v2-enter { animation: none; } }
 `;
 
-const BTN_PRIMARY =
-  'inline-flex min-h-[52px] items-center justify-center rounded-[14px] bg-gray-900 px-[26px] text-base font-medium text-white transition duration-150 hover:-translate-y-px active:translate-y-px active:scale-[.985] md:min-h-[54px]';
-const BTN_SECONDARY =
-  'inline-flex min-h-[52px] items-center justify-center rounded-[14px] border border-gray-200 bg-white px-[26px] text-base font-medium text-gray-900 transition duration-150 hover:-translate-y-px active:translate-y-px active:scale-[.985] disabled:opacity-60 md:min-h-[54px]';
-const LIFT =
-  'group border border-gray-100 transition duration-200 hover:-translate-y-0.5 hover:border-gray-200 hover:shadow-[0_8px_24px_rgba(17,24,39,0.08)]';
-const PHOTO_IMG = 'h-full w-full object-cover transition-transform duration-[600ms] group-hover:scale-[1.03]';
-const H2 = 'text-2xl font-medium tracking-tight md:text-[34px]';
-const SECTION = 'border-t border-gray-100 py-14 md:py-28';
+const CARD = 'rounded-[18px] border border-gray-200 bg-white md:rounded-[20px]';
+const LIFT = 'transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(17,24,39,0.07)]';
+const BTN =
+  'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 text-base font-medium transition duration-150 hover:-translate-y-px active:translate-y-px active:scale-[.985] disabled:opacity-60';
+const BTN_PRIMARY = `${BTN} bg-[#1557c7] text-white`;
+const BTN_SECONDARY = `${BTN} border border-gray-300 bg-white text-gray-900`;
+const H2 = 'text-xl font-medium leading-snug tracking-tight';
+const H2_SEC = 'text-2xl font-medium leading-snug tracking-tight';
+const LABEL = 'text-[13px] font-medium leading-snug text-gray-600';
 
 // ─── Pieces ─────────────────────────────────────────────────────────────────
 
-function Photo({ person, alt }: { person: EnrichedPerson; alt: string }) {
+function Photo({ person, alt, className }: { person: EnrichedPerson; alt: string; className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -203,49 +201,147 @@ function Photo({ person, alt }: { person: EnrichedPerson; alt: string }) {
       onError={(e) => {
         e.currentTarget.src = fallbackPhoto(person.name);
       }}
-      className={PHOTO_IMG}
+      className={`h-full w-full object-cover object-[center_25%] transition-transform duration-[600ms] group-hover:scale-[1.03] ${className ?? ''}`}
     />
   );
 }
 
-function ChartColumn({
-  label,
-  ju,
-  dayStem,
-  isDay,
-  open,
-}: {
-  label: string;
-  ju: Ju | null;
-  dayStem: CheonGan;
-  isDay?: boolean;
-  open: boolean;
-}) {
-  const cell =
-    'flex h-11 w-11 items-center justify-center rounded-[11px] text-xl font-medium text-white md:h-[50px] md:w-[50px] md:rounded-[13px] md:text-[22px]';
-  const ring = isDay ? 'ring-2 ring-indigo-400 ring-offset-2 ring-offset-gray-50' : '';
-  const top = ju ? (isDay ? '일간' : getSipSin(dayStem, ju.stem as CheonGan)) : '';
-  const bottom = ju ? getSipSin(dayStem, getBongi(ju.branch as JiJi)) : '';
+type PillarKey = 'hour' | 'day' | 'month' | 'year';
+type Pillars = SajuResult['saju'];
+const COLS: Array<{ key: PillarKey; name: string }> = [
+  { key: 'hour', name: '시주' },
+  { key: 'day', name: '일주' },
+  { key: 'month', name: '월주' },
+  { key: 'year', name: '연주' },
+];
+const CHART_ROW =
+  'grid grid-cols-[44px_repeat(4,minmax(0,1fr))] items-center gap-x-1.5 md:grid-cols-[64px_repeat(4,minmax(0,1fr))] md:gap-x-2';
+const RING = `0 0 0 2px #f9fafb, 0 0 0 4px ${ACCENT}`;
+
+function Tile({ ch, oh, mode }: { ch: string; oh: OHaeng | null; mode: 'match' | 'soft' | 'solid' | 'none' }) {
+  const base =
+    'flex h-[38px] w-[38px] items-center justify-center rounded-[10px] text-lg font-medium md:h-12 md:w-12 md:rounded-xl md:text-[22px]';
+  if (mode === 'none' || !oh) {
+    return (
+      <span className={base} style={{ background: '#f3f4f6', color: '#6b7280' }}>
+        {ch}
+      </span>
+    );
+  }
+  const c = OH_COLOR[oh];
+  if (mode === 'soft') {
+    return (
+      <span
+        className={base}
+        style={{ background: `color-mix(in srgb, ${c} 20%, white)`, color: `color-mix(in srgb, ${c} 72%, black)` }}
+      >
+        {ch}
+      </span>
+    );
+  }
   return (
-    <div className="flex flex-col items-center gap-[5px] md:gap-1.5">
-      <span className={`text-xs md:text-[13px] ${isDay ? 'text-indigo-500' : 'text-gray-500'}`}>{label}</span>
-      {open && <span className={`text-[11px] md:text-xs ${isDay ? 'text-indigo-500' : 'text-gray-600'}`}>{top || '미상'}</span>}
-      {ju ? (
-        <>
-          <span className={`${cell} ${ring}`} style={{ backgroundImage: gradientFor(DEFAULT_PALETTE, STEM_TO_OHAENG[ju.stem as CheonGan]) }}>
-            {ju.stem}
-          </span>
-          <span className={`${cell} ${ring}`} style={{ backgroundImage: gradientFor(DEFAULT_PALETTE, BRANCH_TO_OHAENG[ju.branch as JiJi]) }}>
-            {ju.branch}
-          </span>
-        </>
-      ) : (
-        <>
-          <span className={`${cell} border border-dashed border-gray-300 !text-gray-400`}>–</span>
-          <span className={`${cell} border border-dashed border-gray-300 !text-gray-400`}>–</span>
-        </>
+    <span className={base} style={{ background: c, color: '#fff', boxShadow: mode === 'match' ? RING : 'none' }}>
+      {ch}
+    </span>
+  );
+}
+
+function ChartRows({ who, saju, other }: { who: string; saju: Pillars; other: Pillars | null }) {
+  const cell = (ju: Ju | null, theirs: Ju | null, part: 'stem' | 'branch') => {
+    if (!ju) return <Tile ch="?" oh={null} mode="none" />;
+    const ch = part === 'stem' ? ju.stem : ju.branch;
+    const oh = part === 'stem' ? STEM_TO_OHAENG[ju.stem as CheonGan] : BRANCH_TO_OHAENG[ju.branch as JiJi];
+    if (!other) return <Tile ch={ch} oh={oh} mode="solid" />;
+    const same = !!theirs && (part === 'stem' ? theirs.stem === ju.stem : theirs.branch === ju.branch);
+    return <Tile ch={ch} oh={oh} mode={same ? 'match' : 'soft'} />;
+  };
+  return (
+    <>
+      <div className={CHART_ROW}>
+        <span className="truncate text-[13px] font-medium text-gray-900">{who}</span>
+        {COLS.map((c) => (
+          <div key={c.key} className="flex justify-center py-[3px]">
+            {cell(saju[c.key], other ? other[c.key] : null, 'stem')}
+          </div>
+        ))}
+      </div>
+      <div className={CHART_ROW}>
+        <span />
+        {COLS.map((c) => (
+          <div key={c.key} className="flex justify-center py-[3px]">
+            {cell(saju[c.key], other ? other[c.key] : null, 'branch')}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** 나와 부자의 사주를 한 표에: 같은 자리 같은 글자만 진하게. */
+function CompareChart({ me, featured, featuredName }: { me: SajuResult; featured: EnrichedPerson | null; featuredName: string }) {
+  const other = featured ? featured.saju.saju : null;
+  const missingHour = !me.saju.hour || (other !== null && !other.hour);
+  return (
+    <div>
+      <div
+        role="table"
+        aria-label={featured ? `나와 ${featuredName}의 사주 원국 비교` : '내 사주 원국'}
+        className="rounded-[14px] bg-gray-50 px-2.5 pb-3 pt-2.5 md:rounded-2xl md:px-4 md:pb-4 md:pt-3.5"
+      >
+        <div className={`${CHART_ROW} pb-1`}>
+          <span />
+          {COLS.map((c) => (
+            <span
+              key={c.key}
+              className={`whitespace-nowrap text-center text-[13px] font-medium md:text-sm ${c.key === 'day' ? 'text-[#1557c7]' : 'text-gray-600'}`}
+            >
+              {c.name}
+            </span>
+          ))}
+        </div>
+        <ChartRows who="나" saju={me.saju} other={other} />
+        {other && (
+          <>
+            <div className="my-2 h-px bg-gray-200" />
+            <ChartRows who={featuredName} saju={other} other={me.saju} />
+          </>
+        )}
+      </div>
+      {(other || missingHour) && (
+        <div className="mt-2.5 flex justify-between gap-2 text-[13px] text-gray-600">
+          {other ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded" style={{ background: OH_COLOR.화, boxShadow: `0 0 0 1.5px #fff, 0 0 0 3px ${ACCENT}` }} />
+              같은 자리, 같은 글자
+            </span>
+          ) : (
+            <span />
+          )}
+          {missingHour && <span>? 태어난 시간 모름</span>}
+        </div>
       )}
-      {open && <span className="text-[11px] text-gray-600 md:text-xs">{bottom || '·'}</span>}
+    </div>
+  );
+}
+
+function OhaengList({ counts, sentence, title }: { counts: Record<OHaeng, number>; sentence: string; title?: string }) {
+  const order = [...OHAENG_ORDER].sort((a, b) => counts[b] - counts[a]);
+  return (
+    <div className="flex flex-col gap-1.5">
+      {title && <span className="text-[13px] font-medium text-gray-900">{title}</span>}
+      <div
+        className="flex flex-wrap gap-3 md:gap-3.5"
+        role="img"
+        aria-label={`오행: ${order.map((o) => `${o} ${counts[o]}`).join(', ')}`}
+      >
+        {order.map((o) => (
+          <span key={o} className={`flex items-center gap-1.5 text-base ${counts[o] === 0 ? 'text-gray-600' : 'text-gray-900'}`}>
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: counts[o] === 0 ? '#d1d5db' : OH_COLOR[o] }} />
+            {o} {counts[o]}
+          </span>
+        ))}
+      </div>
+      <span className="text-base leading-normal text-gray-700">{sentence}</span>
     </div>
   );
 }
@@ -254,42 +350,40 @@ function PersonCard({ person, note }: { person: EnrichedPerson; note: string }) 
   const blurb = useBlurb(person);
   const name = displayName(person);
   return (
-    <Link
-      href={`/profile/${person.id}`}
-      className={`${LIFT} flex gap-3.5 rounded-[18px] p-3.5 md:min-w-0 md:flex-[1_1_440px] md:gap-5 md:rounded-[22px] md:p-4`}
-    >
-      <div className="h-[125px] w-[100px] shrink-0 overflow-hidden rounded-xl bg-gray-100 md:h-[200px] md:w-[160px] md:rounded-[14px]">
-        <Photo person={person} alt={name} />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-[3px] md:gap-1 md:pt-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-base font-medium md:text-[19px]">{name}</span>
-          <span className="whitespace-nowrap text-[15px] font-medium md:text-lg">{worthKo(person.netWorth)}</span>
+    <Link href={`/profile/${person.id}`} className={`${CARD} ${LIFT} group flex min-w-0 flex-col gap-3 p-5`}>
+      <div className="flex gap-3.5 md:gap-4">
+        <div className="h-[90px] w-[72px] shrink-0 overflow-hidden rounded-xl bg-gray-100">
+          <Photo person={person} alt={name} />
         </div>
-        <span className="text-[13px] text-gray-600 md:text-sm">
-          {[countryOf(person), companyOf(person), note].filter(Boolean).join(' · ')}
-        </span>
-        {blurb && <p className="mt-1 text-sm leading-relaxed text-gray-700 md:mt-2 md:text-[15px]">{blurb}</p>}
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-lg font-medium leading-tight tracking-tight">{name}</span>
+            <span className="whitespace-nowrap text-lg font-medium leading-tight">{worthKo(person.netWorth)} 원</span>
+          </div>
+          <span className={LABEL}>{[countryOf(person), companyOf(person)].filter(Boolean).join(' · ')}</span>
+          <span className="inline-flex h-7 items-center self-start rounded-full bg-gray-100 px-2.5 text-[13px] font-medium text-gray-900">
+            {note}
+          </span>
+        </div>
       </div>
+      {blurb && <p className="line-clamp-3 text-base leading-normal text-gray-700">{blurb}</p>}
     </Link>
   );
 }
 
-function Chevron() {
+function LockIcon({ size = 20 }: { size?: number }) {
   return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0 text-gray-500 transition-transform duration-200 group-open:rotate-180"
-      aria-hidden
-    >
-      <polyline points="4 6 8 10 12 6" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#4b5563" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+function ChevronRight({ className }: { className?: string }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <polyline points="6 4 10 8 6 12" />
     </svg>
   );
 }
@@ -300,9 +394,10 @@ interface Props {
   me: SajuResult;
   userBirthday?: string;
   userGender?: 'M' | 'F';
+  onReset?: () => void;
 }
 
-export default function MatchResultsV2({ me, userBirthday, userGender }: Props) {
+export default function MatchResultsV2({ me, userBirthday, userGender, onReset }: Props) {
   const { people, loading } = useEnrichedPeople();
   const groups = useMemo(() => matchBillionaires(me, people), [me, people]);
 
@@ -328,14 +423,7 @@ export default function MatchResultsV2({ me, userBirthday, userGender }: Props) 
     };
   }, []);
 
-  const iljuStats = useMemo(() => {
-    if (people.length === 0) return null;
-    const counts = new Map<string, number>();
-    for (const p of people) counts.set(p.saju.ilju, (counts.get(p.saju.ilju) ?? 0) + 1);
-    const myCount = counts.get(me.ilju) ?? 0;
-    const sorted = [...new Set(counts.values())].sort((a, b) => b - a);
-    return { myCount, rank: sorted.indexOf(myCount) + 1, total: people.length };
-  }, [people, me.ilju]);
+  const myIljuCount = useMemo(() => people.filter((p) => p.saju.ilju === me.ilju).length, [people, me.ilju]);
 
   const stricter = useMemo(
     () => [...groups.iljuPlusMonthJu, ...groups.chartTwins, ...groups.iljuPlusWolji, ...groups.iljuPlusGyeokguk],
@@ -344,10 +432,10 @@ export default function MatchResultsV2({ me, userBirthday, userGender }: Props) 
   const summaryMatches = stricter.length > 0 ? stricter : groups.iljuOnly;
   const matchNote = useCallback(
     (p: EnrichedPerson) => {
-      if (p.saju.wolji === me.wolji && p.saju.gyeokguk === me.gyeokguk) return '월지·격국까지 같음';
-      if (p.saju.wolji === me.wolji) return '월지까지 같음';
-      if (p.saju.gyeokguk === me.gyeokguk) return '격국까지 같음';
-      return '같은 일주';
+      if (p.saju.wolji === me.wolji && p.saju.gyeokguk === me.gyeokguk) return '월지·격국까지 같아요';
+      if (p.saju.wolji === me.wolji) return '월지까지 같아요';
+      if (p.saju.gyeokguk === me.gyeokguk) return '격국까지 같아요';
+      return '같은 일주예요';
     },
     [me.wolji, me.gyeokguk],
   );
@@ -392,30 +480,33 @@ export default function MatchResultsV2({ me, userBirthday, userGender }: Props) 
     const max = Math.max(...OHAENG_ORDER.map((o) => counts[o]));
     const most = OHAENG_ORDER.filter((o) => counts[o] === max);
     const missing = OHAENG_ORDER.filter((o) => counts[o] === 0);
-    const name = (list: OHaeng[]) => list.map((o) => `${OHAENG_WORD[o]}(${o})`).join('·');
-    const mostPart = `${name(most)} 기운이 ${max * 2 === total ? '절반이고' : '가장 많고'}`;
+    const words = (list: OHaeng[]) => list.map((o) => OHAENG_WORD[o]).join('·');
+    const mostPart = `${words(most)} 기운이 ${max * 2 === total ? '절반이고' : '가장 많고'}`;
     const sentence =
-      missing.length > 0 ? `${mostPart}, ${name(missing)} 기운은 없어요.` : `${name(most)} 기운이 가장 많아요.`;
-    return { counts, total, sentence };
+      missing.length > 0 ? `${mostPart}, ${words(missing)} 기운은 없어요.` : `${words(most)} 기운이 가장 많아요.`;
+    return { counts, sentence };
   }, [me]);
 
   const featuredBlurb = useBlurb(featured);
 
   const plain = PLAIN[me.ilju];
   const line = plain?.line ?? firstSentences(entry?.한줄요약, 1);
-  const keywords =
-    plain?.keywords ?? (entry?.핵심키워드 ?? []).filter((k) => !JARGON.some((j) => k.includes(j))).slice(0, 3);
-  const summaryRows = [
+  const traits = [
     { label: '강점', text: plain?.strength ?? firstSentences(entry?.성격, 1) },
     { label: '돈 버는 법', text: plain?.money ?? firstSentences(entry?.직업적성, 1) },
     { label: '조심할 것', text: plain?.caution ?? firstCaution(entry?.주의점) },
   ].filter((r) => r.text);
 
-  const [chartOpen, setChartOpen] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const [deepOpen, setDeepOpen] = useState(false);
+  const [openRead, setOpenRead] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const openDeep = useCallback(() => {
+    setDeepOpen(true);
+    setTimeout(() => document.getElementById('compare-reading')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }, []);
 
   const handleSaveImage = useCallback(async () => {
     if (!featured || saving) return;
@@ -447,8 +538,8 @@ export default function MatchResultsV2({ me, userBirthday, userGender }: Props) 
     }
   }, []);
 
-  // Kakao: use the SDK when ShareButtons (or anything else) has loaded it,
-  // else fall back to copying the link so the button never does nothing.
+  // Kakao: use the SDK when something on the page has loaded it, else fall
+  // back to copying the link so the button never does nothing.
   const handleKakao = useCallback(() => {
     const k = (window as unknown as { Kakao?: { Share?: { sendScrap: (o: { requestUrl: string }) => void } } }).Kakao;
     if (k?.Share) k.Share.sendScrap({ requestUrl: window.location.href });
@@ -459,17 +550,16 @@ export default function MatchResultsV2({ me, userBirthday, userGender }: Props) 
     return <div className="py-16 text-center text-sm text-gray-500">부자 데이터를 불러오는 중…</div>;
   }
 
-  const dayStem = me.saju.day.stem as CheonGan;
   const fName = featured ? displayName(featured) : '';
-  const fTitle = featured ? TITLE[featured.id] ?? companyOf(featured) : '';
-  const compareRows = featured
+  const fTitle = featured ? TITLE[featured.id] : undefined;
+  const compareCells = featured
     ? [
         { label: '일주', mine: me.ilju, theirs: featured.saju.ilju },
         { label: '월지', mine: me.wolji, theirs: featured.saju.wolji },
         { label: '격국', mine: me.gyeokguk, theirs: featured.saju.gyeokguk },
       ]
     : [];
-  const readMore = entry
+  const reads = entry
     ? [
         { title: '성격', body: entry.성격 },
         { title: '직업 적성', body: entry.직업적성 },
@@ -478,244 +568,238 @@ export default function MatchResultsV2({ me, userBirthday, userGender }: Props) 
         { title: '개운법', body: entry.개운법 },
       ].filter((s) => s.body)
     : [];
-  const moreCount = iljuStats ? Math.max(iljuStats.myCount - top3.length, 0) : 0;
+  const moreCount = Math.max(myIljuCount - top3.length, 0);
+  const birth = birthLabel(userBirthday);
+  const chartTitle = featured ? `나와 ${fName}의 사주` : '당신의 사주';
+
+  const buttons = (
+    <>
+      <a href="#people" className={BTN_PRIMARY}>
+        같은 일주 부자 보기
+      </a>
+      {featured && (
+        <button type="button" onClick={handleSaveImage} disabled={saving} className={BTN_SECONDARY}>
+          {saving ? '이미지 만드는 중…' : '결과 이미지 저장'}
+        </button>
+      )}
+    </>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-5 text-gray-900 md:px-12">
+    <div className="mx-auto w-full max-w-[1200px] px-0 pb-12 text-gray-900 md:pb-16">
       <style>{ENTER_CSS}</style>
 
-      {/* ── 1. 첫 화면: 사진 → 누구인지 → 내 사주 ── */}
-      <section className="v2-enter flex flex-col items-center gap-4 pb-10 pt-1 text-center md:gap-6 md:pb-28 md:pt-4">
-        {featured && (
-          <Link
-            href={`/profile/${featured.id}`}
-            className={`${LIFT} w-full rounded-[22px] p-2 md:max-w-[340px] md:rounded-[26px] md:p-2.5`}
-          >
-            <div className="h-[310px] overflow-hidden rounded-2xl bg-gray-100 md:aspect-[4/5] md:h-auto md:rounded-[18px]">
-              <Photo person={featured} alt={fName} />
-            </div>
-          </Link>
-        )}
-
-        <h1 className="mt-1 flex flex-col items-center gap-1.5 md:gap-2.5">
-          <span className="text-lg font-normal leading-snug tracking-tight text-gray-700 md:text-[clamp(18px,1.8vw,24px)]">
-            당신과 일주가 같은 부자는
-          </span>
-          <span className="text-[34px] font-medium leading-tight tracking-[-0.9px] md:text-[clamp(34px,4.4vw,56px)] md:tracking-[-1.5px]">
-            {featured ? `${fTitle} ${fName}`.trim() : `${me.ilju} 일주`}
-          </span>
-        </h1>
-        {featured && (
-          <span className="-mt-1.5 text-sm text-gray-600 md:-mt-2 md:text-base">
-            {[countryOf(featured), companyOf(featured), worthKo(featured.netWorth)].filter(Boolean).join(' · ')}
-          </span>
-        )}
-        {featuredBlurb && (
-          <p className="hidden max-w-[600px] text-base leading-relaxed text-gray-700 md:block">{featuredBlurb}</p>
-        )}
-
-        <div className="mt-2 flex w-full flex-col items-center gap-2.5 rounded-[18px] bg-gray-50 px-3 pb-1.5 pt-4 md:w-auto md:gap-3 md:rounded-[22px] md:px-8 md:pb-2 md:pt-5">
-          <span className="text-[13px] text-gray-600 md:text-sm">당신의 사주</span>
-          <div className="flex justify-center gap-3 md:gap-4">
-            <ChartColumn label="時" ju={me.saju.hour} dayStem={dayStem} open={chartOpen} />
-            <ChartColumn label="日" ju={me.saju.day} dayStem={dayStem} open={chartOpen} isDay />
-            <ChartColumn label="月" ju={me.saju.month} dayStem={dayStem} open={chartOpen} />
-            <ChartColumn label="年" ju={me.saju.year} dayStem={dayStem} open={chartOpen} />
-          </div>
-          <button
-            type="button"
-            onClick={() => setChartOpen((v) => !v)}
-            aria-expanded={chartOpen}
-            className="min-h-10 px-2 text-[13px] text-indigo-500 hover:text-indigo-700 md:text-sm"
-          >
-            {chartOpen ? '간단히' : '십성까지 보기'}
+      {onReset && (
+        <div className="mb-2 flex justify-end">
+          <button type="button" onClick={onReset} className="h-11 px-1 text-sm text-gray-600 hover:text-gray-900">
+            다시 하기
           </button>
         </div>
+      )}
 
-        {iljuStats && iljuStats.myCount > 0 && (
-          <p className="text-[15px] leading-relaxed text-gray-700 md:text-[17px]">
-            부자 {iljuStats.total.toLocaleString('ko-KR')}명 중 <b className="font-medium text-gray-900">{iljuStats.myCount}명</b>이{' '}
-            {me.ilju} 일주예요. 60갑자 중 <b className="font-medium text-gray-900">{iljuStats.rank}번째</b>로 많아요.
-          </p>
-        )}
-        <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:justify-center md:gap-2.5">
-          <a href="#people" className={BTN_PRIMARY}>
-            같은 일주 부자 보기
-          </a>
-          {featured && (
-            <button type="button" onClick={handleSaveImage} disabled={saving} className={BTN_SECONDARY}>
-              {saving ? '이미지 만드는 중…' : '결과 이미지 저장'}
-            </button>
-          )}
-        </div>
-      </section>
+      <div className="flex flex-col gap-3 md:gap-6">
+        {/* ── 1. 첫 줄: 같은 일주 부자(넓게) + 나와 부자의 사주 ── */}
+        <div className="grid items-stretch gap-3 md:grid-cols-[7fr_5fr] md:gap-6">
+          <section className={`${CARD} v2-enter flex min-w-0 flex-col p-5 md:p-7`}>
+            {featured ? (
+              <div className="flex flex-col items-center text-center md:flex-row md:items-start md:gap-6 md:text-left">
+                <Link
+                  href={`/profile/${featured.id}`}
+                  className="group block h-[164px] w-full shrink-0 overflow-hidden rounded-xl bg-gray-100 md:h-[200px] md:w-[160px]"
+                >
+                  <Photo person={featured} alt={`${fName} 사진`} />
+                </Link>
+                <div className="mt-[18px] min-w-0 md:mt-0">
+                  <h1>
+                    <span className="block text-base font-normal leading-snug text-gray-700">당신과 일주가 같은 부자는</span>
+                    <span className="mt-1 block text-[30px] font-medium leading-[1.15] tracking-[-0.035em] md:text-[36px]">
+                      {fTitle ? `${fTitle} ${fName}` : fName}
+                    </span>
+                  </h1>
+                  <p className="mt-1.5 text-lg leading-normal text-gray-900 md:mt-2">자산 약 {worthKo(featured.netWorth)} 원</p>
+                  {!fTitle && (
+                    <p className={`${LABEL} mt-1`}>{[countryOf(featured), companyOf(featured)].filter(Boolean).join(' · ')}</p>
+                  )}
+                  {featuredBlurb && (
+                    <p className="mt-3 hidden text-base leading-normal text-gray-700 md:block">{featuredBlurb}</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <h1 className="text-[30px] font-medium leading-tight tracking-tight md:text-[36px]">{me.ilju} 일주</h1>
+            )}
 
-      {/* ── 2. 어떤 사람인지 ── */}
-      <section className={`${SECTION} flex flex-col gap-[18px] md:flex-row md:flex-wrap md:gap-20`}>
-        <div className="flex min-w-0 flex-col gap-[18px] md:flex-[1_1_460px] md:gap-5">
-          <h2 className={H2}>{me.ilju} 일주는 이런 사람</h2>
-          {line && <p className="text-[19px] leading-normal text-gray-900 md:text-[21px]">{line}</p>}
-          {keywords.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 md:gap-2">
-              {keywords.map((k) => (
-                <span key={k} className="rounded-full bg-indigo-50 px-3 py-[5px] text-[13px] font-medium text-indigo-700 md:px-3.5 md:py-1.5 md:text-sm">
-                  {k}
-                </span>
-              ))}
+            {/* 모바일: 첫 카드 안에 나와 부자의 사주 */}
+            <div className="mt-4 md:hidden">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <span className="text-[13px] font-medium text-gray-900">{chartTitle}</span>
+                {birth && <span className={LABEL}>{birth}</span>}
+              </div>
+              <CompareChart me={me} featured={featured} featuredName={fName} />
+              {featured && (
+                <button type="button" onClick={openDeep} className="mt-2 inline-flex min-h-8 items-center gap-0.5 text-sm font-medium text-gray-900">
+                  비교 풀이 보기
+                  <ChevronRight />
+                </button>
+              )}
             </div>
-          )}
-          {summaryRows.length > 0 && (
-            <div className="flex flex-col divide-y divide-gray-100">
-              {summaryRows.map((r) => (
-                <div key={r.label} className="flex gap-3.5 py-4 md:gap-5 md:py-5">
-                  <span className="w-[78px] shrink-0 pt-0.5 text-sm font-medium text-indigo-500 md:w-24 md:text-[15px]">{r.label}</span>
-                  <p className="text-base leading-relaxed text-gray-800 md:text-lg">{r.text}</p>
+
+            {/* 데스크톱: 일주 · 월지 · 격국 비교 */}
+            {featured && (
+              <div className="mt-5 hidden md:block">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className={LABEL}>나 · {fName} 비교</span>
+                  <button type="button" onClick={openDeep} className="inline-flex min-h-8 items-center gap-0.5 text-sm font-medium text-gray-900">
+                    비교 풀이 보기
+                    <ChevronRight />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {compareCells.map((c) => (
+                    <div key={c.label} className="flex flex-col gap-0.5 rounded-xl bg-gray-50 px-3.5 py-2.5 text-base">
+                      <span className={LABEL}>{c.label}</span>
+                      <span className={c.mine === c.theirs ? 'font-medium text-[#1557c7]' : undefined}>
+                        {c.mine} · {c.theirs}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-col gap-2 md:mt-auto md:flex-row md:gap-3 md:pt-5">{buttons}</div>
+          </section>
+
+          {/* 데스크톱 오른쪽: 나와 부자의 사주 + 오행 */}
+          <section className={`${CARD} v2-enter v2-enter2 hidden min-w-0 flex-col p-7 md:flex`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className={H2}>{chartTitle}</h2>
+              {birth && <span className={LABEL}>{birth}</span>}
+            </div>
+            <div className="mt-4 flex flex-1 flex-col justify-center">
+              <CompareChart me={me} featured={featured} featuredName={fName} />
+            </div>
+            <div className="pt-4">
+              <OhaengList counts={ohaeng.counts} sentence={ohaeng.sentence} />
+            </div>
+          </section>
+        </div>
+
+        {/* 비교 풀이 (버튼을 누르면 열림) */}
+        {featured && deepOpen && (
+          <section id="compare-reading" className={`${CARD} scroll-mt-4 p-5 md:p-7`}>
+            <DeepInterpretation saju={me} featured={featured} userBirthday={userBirthday} userGender={userGender} />
+          </section>
+        )}
+
+        {/* ── 2. 어떤 사람인지 ── */}
+        <section id="type" className={`${CARD} p-5 md:p-7`}>
+          <h2 className={H2}>{me.ilju} 일주는 이런 사람</h2>
+          {line && <p className="mt-1.5 text-base leading-normal text-gray-700">{line}</p>}
+          {traits.length > 0 && (
+            <dl className="mt-4 grid gap-3.5 md:mt-5 md:grid-cols-3 md:gap-8">
+              {traits.map((t) => (
+                <div key={t.label}>
+                  <dt className="text-[13px] leading-snug text-gray-600">{t.label}</dt>
+                  <dd className="mt-1 text-base leading-normal text-gray-700">{t.text}</dd>
                 </div>
               ))}
-            </div>
+            </dl>
           )}
-          {!plain && entry && (
-            <p className="text-xs text-gray-500">미리보기: 이 일주는 쉬운 문구가 아직 없어서 기존 풀이의 첫 문장을 보여줘요.</p>
-          )}
-        </div>
-        <div className="min-w-0 md:flex-[1_1_420px]">
-          <div className="flex flex-col gap-3 rounded-[18px] bg-gray-50 p-[18px] md:gap-3.5 md:rounded-[20px] md:p-6">
-            <span className="text-[15px] font-medium md:text-base">내 사주 오행</span>
-            <div className="flex h-3 gap-[3px] md:h-3.5 md:gap-1" role="img" aria-label={OHAENG_ORDER.map((o) => `${o} ${ohaeng.counts[o]}`).join(', ')}>
-              {OHAENG_ORDER.filter((o) => ohaeng.counts[o] > 0).map((o) => (
-                <div key={o} className="rounded-sm first:rounded-l-md last:rounded-r-md" style={{ flex: ohaeng.counts[o], background: DEFAULT_PALETTE[o].to }} />
-              ))}
-            </div>
-            <div className="flex justify-between text-[13px] text-gray-700 md:text-sm">
-              {OHAENG_ORDER.map((o) => (
-                <span key={o} className={ohaeng.counts[o] === 0 ? 'text-gray-500' : undefined}>
-                  {o} {ohaeng.counts[o]}
-                </span>
-              ))}
-            </div>
-            <p className="text-sm text-gray-700 md:text-[15px]">{ohaeng.sentence}</p>
+          <div className="mt-[18px] md:hidden">
+            <OhaengList counts={ohaeng.counts} sentence={ohaeng.sentence} title="내 사주 오행" />
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ── 3. 같은 일주 부자 ── */}
-      {(others.length > 0 || lockedPool.length > 0) && (
-        <section id="people" className={`${SECTION} flex scroll-mt-4 flex-col gap-4 md:gap-7`}>
-          <div className="flex flex-col gap-1.5 md:gap-2">
-            <h2 className={H2}>{me.ilju} 일주 부자 더 보기</h2>
-            {iljuStats && (
-              <p className="text-[15px] leading-normal text-gray-600 md:text-[17px]">
-                {iljuStats.myCount}명 중 어떻게 돈을 벌었는지 알려진 사람부터 보여드려요.
-              </p>
-            )}
-          </div>
-          {others.length > 0 && (
-            <div className="flex flex-col gap-4 md:flex-row md:flex-wrap">
+        {/* ── 3. 같은 일주 부자 더 보기 ── */}
+        {(others.length > 0 || lockedPool.length > 0) && (
+          <section id="people" className="mt-4 scroll-mt-4">
+            <div className="mb-3.5 flex flex-col gap-1 md:mb-4">
+              <h2 className={H2_SEC}>{me.ilju} 일주 부자 더 보기</h2>
+              {myIljuCount > 0 && (
+                <p className="text-base leading-normal text-gray-700">
+                  {myIljuCount}명 중 어떻게 돈을 벌었는지 알려진 사람부터 보여드려요.
+                </p>
+              )}
+            </div>
+            <div className="grid gap-2 md:grid-cols-3 md:gap-4">
               {others.map((p) => (
                 <PersonCard key={p.id} person={p} note={matchNote(p)} />
               ))}
-            </div>
-          )}
-          {lockedPool.length > 0 &&
-            (gateOpen ? (
-              <LockedMatchesGate lockedPeople={lockedPool} ilju={me.ilju} />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setGateOpen(true)}
-                className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-[14px] bg-gray-100 px-6 text-[15px] font-medium text-gray-900 transition duration-150 hover:-translate-y-px active:scale-[.985] md:min-h-[54px] md:self-start md:text-base"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <rect x="4" y="11" width="16" height="10" rx="2" />
-                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                </svg>
-                같은 일주 부자 {moreCount}명 더 보기
-              </button>
-            ))}
-        </section>
-      )}
-
-      {/* ── 4. 대표 부자와 비교 ── */}
-      {featured && (
-        <section className={`${SECTION} flex flex-col gap-4 md:flex-row md:flex-wrap md:items-end md:gap-20`}>
-          <div className="flex min-w-0 flex-col gap-4 md:flex-[1_1_460px] md:gap-6">
-            <h2 className={H2}>
-              {fName}
-              {hasBatchim(fName) ? '과' : '와'} 나, 어디까지 같을까
-            </h2>
-            <div className="overflow-hidden rounded-[18px] border border-gray-200 text-[15px] md:rounded-[20px] md:text-[17px]">
-              <div className="grid grid-cols-3 bg-gray-50 px-[18px] py-3 text-[13px] text-gray-600 md:px-6 md:py-3.5 md:text-sm">
-                <span />
-                <span className="text-center">나</span>
-                <span className="truncate text-center">{fName}</span>
-              </div>
-              {compareRows.map((r) => {
-                const same = r.mine === r.theirs;
-                return (
-                  <div key={r.label} className="grid grid-cols-3 border-t border-gray-100 px-[18px] py-3.5 md:px-6 md:py-4">
-                    <span className="text-gray-600">{r.label}</span>
-                    <span className={`text-center ${same ? 'font-medium text-indigo-700' : ''}`}>{r.mine}</span>
-                    <span className={`text-center ${same ? 'font-medium text-indigo-700' : ''}`}>{r.theirs}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex min-w-0 flex-col gap-4 md:flex-[1_1_360px] md:gap-[18px]">
-            {deepOpen ? (
-              <DeepInterpretation saju={me} featured={featured} userBirthday={userBirthday} userGender={userGender} />
-            ) : (
-              <>
-                <p className="text-[15px] leading-relaxed text-gray-700 md:text-[19px]">
-                  {fName}
-                  {hasBatchim(fName) ? '이' : '가'} 어떻게 돈을 벌었는지, 그때 대운은 어땠는지 내 사주와 비교해서 풀어드려요.
-                </p>
-                <button type="button" onClick={() => setDeepOpen(true)} className={`${BTN_SECONDARY} md:self-start`}>
-                  심층 풀이 보기
+              {lockedPool.length > 0 && !gateOpen && (
+                <button
+                  type="button"
+                  onClick={() => setGateOpen(true)}
+                  className={`${CARD} ${LIFT} flex min-w-0 items-center gap-3.5 px-5 py-4 text-left md:flex-col md:items-start md:gap-3 md:p-5`}
+                >
+                  <span className="flex min-w-0 items-center gap-3.5 md:gap-4">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gray-100 md:h-[90px] md:w-[72px]">
+                      <LockIcon />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-lg font-medium leading-tight tracking-tight">{moreCount}명이 더 있어요</span>
+                      <span className="text-base text-gray-700">명단을 열면 모두 볼 수 있어요</span>
+                    </span>
+                  </span>
+                  <ChevronRight className="ml-auto shrink-0 text-gray-600 md:hidden" />
+                  <span className="mt-auto hidden h-11 items-center justify-center rounded-lg border border-gray-300 bg-white px-5 text-base font-medium text-gray-900 md:inline-flex">명단 열기</span>
                 </button>
-              </>
+              )}
+            </div>
+            {gateOpen && lockedPool.length > 0 && (
+              <div className="mt-4">
+                <LockedMatchesGate lockedPeople={lockedPool} ilju={me.ilju} />
+              </div>
             )}
+          </section>
+        )}
+
+        {/* ── 4. 풀이 전문 ── */}
+        {reads.length > 0 && (
+          <section id="reading" className="mt-4">
+            <h2 className={`${H2_SEC} mb-3.5 md:mb-4`}>풀이 전문</h2>
+            <div className="grid gap-2 md:grid-cols-5 md:gap-3">
+              {reads.map((s, i) => (
+                <button
+                  key={s.title}
+                  type="button"
+                  onClick={() => setOpenRead(openRead === i ? null : i)}
+                  aria-expanded={openRead === i}
+                  className={`${CARD} ${LIFT} flex items-center justify-between gap-3.5 px-5 py-4 text-left md:flex-col md:items-stretch md:justify-start md:gap-1.5 md:p-5 ${openRead === i ? 'border-gray-400' : ''}`}
+                >
+                  <span className="min-w-0">
+                    <span className="flex items-center justify-between">
+                      <span className="block text-base font-medium leading-snug md:text-lg">{s.title}</span>
+                      <ChevronRight className="hidden text-gray-600 md:block" />
+                    </span>
+                    <span className="mt-0.5 line-clamp-2 block text-base leading-normal text-gray-700">{firstSentences(s.body, 1)}</span>
+                  </span>
+                  <ChevronRight className="shrink-0 text-gray-600 md:hidden" />
+                </button>
+              ))}
+            </div>
+            {openRead !== null && reads[openRead] && (
+              <div className={`${CARD} mt-3 p-5 md:p-7`}>
+                <h3 className="text-lg font-medium">{reads[openRead].title}</h3>
+                <p className="mt-2 whitespace-pre-line text-base leading-[1.7] text-gray-700">{reads[openRead].body}</p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ── 5. 공유 ── */}
+        <section className={`${CARD} mt-4 flex flex-col gap-3.5 p-5 md:mt-0 md:flex-row md:items-center md:justify-between md:gap-6 md:px-7 md:py-6`}>
+          <h2 className={H2}>친구한테 보내기</h2>
+          <div className="flex flex-col gap-2 md:flex-row md:gap-3">
+            <button type="button" onClick={handleKakao} className={`${BTN} bg-[#FEE500] text-[#191919]`}>
+              카카오톡으로 보내기
+            </button>
+            <button type="button" onClick={handleCopy} className={BTN_SECONDARY}>
+              {copied ? '복사했어요' : '링크 복사하기'}
+            </button>
           </div>
         </section>
-      )}
-
-      {/* ── 5. 풀이 전문 ── */}
-      {readMore.length > 0 && (
-        <section className={`${SECTION} flex flex-col gap-1.5 md:flex-row md:flex-wrap md:gap-20 md:pb-16`}>
-          <div className="mb-2.5 flex min-w-0 flex-col gap-2 md:mb-0 md:flex-[1_1_300px]">
-            <h2 className={H2}>풀이 전문</h2>
-            <p className="hidden text-[17px] text-gray-600 md:block">필요한 것만 펼쳐 보세요.</p>
-          </div>
-          <div className="flex min-w-0 flex-col md:flex-[2_1_560px] md:border-t md:border-gray-100">
-            {readMore.map((s) => (
-              <details key={s.title} className="group border-b border-gray-100">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between text-base md:min-h-16 md:px-2 md:text-lg md:hover:bg-gray-50 [&::-webkit-details-marker]:hidden">
-                  <span>{s.title}</span>
-                  <Chevron />
-                </summary>
-                <p className="pb-[18px] text-[15px] leading-[1.7] text-gray-700 md:px-2 md:text-base">{s.body}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* ── 6. 공유 ── */}
-      <section className="flex flex-col gap-3 pb-12 pt-2 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-6 md:pb-24 md:pt-8">
-        <h2 className="text-xl font-medium tracking-tight md:text-2xl">친구한테 보내기</h2>
-        <div className="grid grid-cols-2 gap-2 md:flex md:gap-2.5">
-          <button
-            type="button"
-            onClick={handleKakao}
-            className="inline-flex min-h-[52px] items-center justify-center rounded-[14px] bg-[#FEE500] px-[26px] text-[15px] font-medium text-[#191919] transition duration-150 hover:-translate-y-px active:scale-[.985] md:min-h-[54px] md:text-base"
-          >
-            카카오톡
-          </button>
-          <button type="button" onClick={handleCopy} className={`${BTN_SECONDARY} text-[15px] md:text-base`}>
-            {copied ? '복사했어요' : '링크 복사'}
-          </button>
-        </div>
-      </section>
+      </div>
     </div>
   );
 }
