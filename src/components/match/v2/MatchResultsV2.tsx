@@ -23,6 +23,7 @@ import { hasDeepBioV2Sync, loadDeepBioIndex } from '@/lib/deepBio';
 import { fetchMatchBioPreview } from '@/lib/matchBioPreview';
 import { industryToKorean } from '@/components/FilterPanel';
 import { USD_TO_KRW, rewriteUsdToKrwInline } from '@/lib/usdToKrw';
+import { sanitizeSummaryText } from '@/lib/sanitizeSummary';
 import LockedMatchesGate from '../LockedMatchesGate';
 import DeepInterpretation from '../DeepInterpretation';
 
@@ -84,6 +85,11 @@ function firstSentences(text: string | undefined | null, n: number): string {
 function firstCaution(text: string | undefined): string {
   if (!text) return '';
   return firstSentences(text.split(/[②③④⑤⑥]/)[0].replace(/^[①\s]+/, ''), 1);
+}
+
+function hasBatchim(word: string): boolean {
+  const code = word.trim().slice(-1).charCodeAt(0);
+  return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
 }
 
 function displayName(p: EnrichedPerson): string {
@@ -388,6 +394,51 @@ function ChevronRight({ className }: { className?: string }) {
   );
 }
 
+/** 어떤 사주인지: short AI reading of the user's chart, streamed. */
+function useSajuReading(saju: Pillars): { text: string; status: 'loading' | 'done' | 'error' } {
+  const k = JSON.stringify(saju);
+  const [res, setRes] = useState<{ k: string; text: string; status: 'loading' | 'done' | 'error' }>({ k: '', text: '', status: 'loading' });
+  useEffect(() => {
+    const ctrl = new AbortController();
+    (async () => {
+      try {
+        const r = await fetch('/api/saju-reading', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: k,
+          signal: ctrl.signal,
+        });
+        if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+        const reader = r.body.getReader();
+        const decoder = new TextDecoder();
+        let acc = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          acc += decoder.decode(value, { stream: true });
+          setRes({ k, text: acc, status: 'loading' });
+        }
+        setRes({ k, text: acc, status: 'done' });
+      } catch {
+        if (!ctrl.signal.aborted) setRes({ k, text: '', status: 'error' });
+      }
+    })();
+    return () => ctrl.abort();
+  }, [k]);
+  if (res.k !== k) return { text: '', status: 'loading' };
+  return { text: sanitizeSummaryText(res.text.trim().replace(/^["“]|["”]$/g, '')), status: res.status };
+}
+
+function ReadingSkeleton() {
+  return (
+    <div className="flex flex-col gap-2 py-1" aria-label="풀이를 쓰는 중">
+      {[100, 92, 96, 60].map((w) => (
+        <span key={w} className="h-4 animate-pulse rounded bg-gray-100" style={{ width: `${w}%` }} />
+      ))}
+    </div>
+  );
+}
+
 // ─── Page ───────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -488,6 +539,7 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
   }, [me]);
 
   const featuredBlurb = useBlurb(featured);
+  const reading = useSajuReading(me.saju);
 
   const plain = PLAIN[me.ilju];
   const line = plain?.line ?? firstSentences(entry?.한줄요약, 1);
@@ -502,6 +554,7 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
   const [openRead, setOpenRead] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   const openDeep = useCallback(() => {
     setDeepOpen(true);
@@ -511,8 +564,10 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
   const handleSaveImage = useCallback(async () => {
     if (!featured || saving) return;
     setSaving(true);
+    setSaveError(false);
     try {
       const res = await fetch(buildOgUrl(me, featured));
+      if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) throw new Error(`HTTP ${res.status}`);
       const blobUrl = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = blobUrl;
@@ -523,6 +578,7 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
       URL.revokeObjectURL(blobUrl);
     } catch (err) {
       console.error('Image save failed:', err);
+      setSaveError(true);
     } finally {
       setSaving(false);
     }
@@ -552,13 +608,6 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
 
   const fName = featured ? displayName(featured) : '';
   const fTitle = featured ? TITLE[featured.id] : undefined;
-  const compareCells = featured
-    ? [
-        { label: '일주', mine: me.ilju, theirs: featured.saju.ilju },
-        { label: '월지', mine: me.wolji, theirs: featured.saju.wolji },
-        { label: '격국', mine: me.gyeokguk, theirs: featured.saju.gyeokguk },
-      ]
-    : [];
   const reads = entry
     ? [
         { title: '성격', body: entry.성격 },
@@ -636,38 +685,31 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
                 {birth && <span className={LABEL}>{birth}</span>}
               </div>
               <CompareChart me={me} featured={featured} featuredName={fName} />
-              {featured && (
-                <button type="button" onClick={openDeep} className="mt-2 inline-flex min-h-8 items-center gap-0.5 text-sm font-medium text-gray-900">
-                  비교 풀이 보기
-                  <ChevronRight />
-                </button>
+            </div>
+
+            {/* 어떤 사주인지 풀이 */}
+            <div className="mt-5">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-[13px] font-medium text-gray-900">내 사주 풀이</span>
+                {featured && (
+                  <button type="button" onClick={openDeep} className="inline-flex min-h-8 items-center gap-0.5 text-sm font-medium text-gray-900">
+                    {fName}
+                    {hasBatchim(fName) ? '과' : '와'} 비교 풀이
+                    <ChevronRight />
+                  </button>
+                )}
+              </div>
+              {reading.status === 'error' ? (
+                <p className="text-base leading-[1.7] text-gray-800">{ohaeng.sentence}</p>
+              ) : reading.text ? (
+                <p className="text-base leading-[1.7] text-gray-800">{reading.text}</p>
+              ) : (
+                <ReadingSkeleton />
               )}
             </div>
 
-            {/* 데스크톱: 일주 · 월지 · 격국 비교 */}
-            {featured && (
-              <div className="mt-5 hidden md:block">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className={LABEL}>나 · {fName} 비교</span>
-                  <button type="button" onClick={openDeep} className="inline-flex min-h-8 items-center gap-0.5 text-sm font-medium text-gray-900">
-                    비교 풀이 보기
-                    <ChevronRight />
-                  </button>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {compareCells.map((c) => (
-                    <div key={c.label} className="flex flex-col gap-0.5 rounded-xl bg-gray-50 px-3.5 py-2.5 text-base">
-                      <span className={LABEL}>{c.label}</span>
-                      <span className={c.mine === c.theirs ? 'font-medium text-[#1557c7]' : undefined}>
-                        {c.mine} · {c.theirs}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             <div className="mt-4 flex flex-col gap-2 md:mt-auto md:flex-row md:gap-3 md:pt-5">{buttons}</div>
+            {saveError && <p className="mt-2 text-sm text-gray-600">이미지를 만들지 못했어요. 잠시 후 다시 눌러 주세요.</p>}
           </section>
 
           {/* 데스크톱 오른쪽: 나와 부자의 사주 + 오행 */}
