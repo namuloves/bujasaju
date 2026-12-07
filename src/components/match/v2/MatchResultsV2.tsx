@@ -60,7 +60,7 @@ const TITLE: Record<string, string> = {
 };
 
 const OHAENG_ORDER: OHaeng[] = ['목', '화', '토', '금', '수'];
-const OHAENG_WORD: Record<OHaeng, string> = { 목: '나무', 화: '불', 토: '흙', 금: '쇠', 수: '물' };
+const OHAENG_WORD: Record<OHaeng, string> = { 목: '나무', 화: '불', 토: '흙', 금: '금', 수: '물' };
 const OH_COLOR: Record<OHaeng, string> = {
   목: '#5EBA82',
   화: '#F47873',
