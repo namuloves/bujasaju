@@ -273,6 +273,7 @@ export default function MatchTab() {
               ? `${input.year}-${String(input.month).padStart(2, '0')}-${String(input.day).padStart(2, '0')}`
               : undefined
           }
+          userLunar={input?.mode === 'birthday' ? input.lunar : undefined}
           // Gender sets the direction of 대운. Inputs saved before the form
           // asked for it have none: the deep interpretation then takes its
           // light path (no 대운) rather than guessing.

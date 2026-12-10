@@ -1,12 +1,20 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/lib/i18n';
 import { useCurrentYear } from '@/lib/useCurrentYear';
 
 import BillionaireTicker from './BillionaireTicker';
 import { CHEON_GAN, JI_JI } from '@/lib/saju/constants';
 import type { CheonGan, JiJi } from '@/lib/saju/types';
+import {
+  buildLunarYear,
+  lunarDaysInMonth,
+  lunarToSolar,
+  solarDaysInMonth,
+  type LunarDate,
+  type SolarToLunar,
+} from '@/lib/saju/lunar';
 
 // Build the real 60갑자 sequence (the version in constants.ts is buggy).
 // Runs j from 0..59 by stem/branch sexagenary rule: (stem+branch) both advance.
@@ -41,6 +49,10 @@ export interface BirthdayInput {
   // the type only because results saved before it was asked have none —
   // those fall back to the reading without 대운.
   gender?: 'M' | 'F';
+  // Set when the birthday was entered as a 음력 date. year/month/day above
+  // are always the converted 양력 date the saju math uses; this keeps the
+  // date as typed so the form and the result page can show it.
+  lunar?: LunarDate;
   // Legacy fields — no longer written by this form, but may appear in
   // saved state from older versions of the app.
   hour?: number | null;
@@ -69,26 +81,60 @@ interface Props {
 
 const FIRST_YEAR = 1900;
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const LABEL = 'text-[13px] font-medium text-gray-500 mb-1.5';
+const FIELD = 'h-11 px-3 text-sm text-gray-900 border rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-gray-900';
 
 export default function BirthdayForm({ initial, onSubmit }: Props) {
   const { t, lang } = useLanguage();
   const currentYear = useCurrentYear();
-  const years = useMemo(
-    () => Array.from({ length: currentYear - FIRST_YEAR + 1 }, (_, i) => currentYear - i),
-    [currentYear],
-  );
 
   // Birthday mode state. The time-of-birth field was removed from the UI —
   // matching is by 일주 only, which is derived from year/month/day. The
   // MatchInput type still carries an optional `timeBranch` for the direct
   // mode and for hydrating legacy localStorage entries.
   const birthInit = initial?.mode === 'birthday' ? initial : null;
-  const [year, setYear] = useState<number>(birthInit?.year ?? 1990);
-  const [month, setMonth] = useState<number>(birthInit?.month ?? 1);
-  const [day, setDay] = useState<number>(birthInit?.day ?? 1);
+  // A saved 음력 entry comes back as the 음력 date the person typed.
+  const shown = birthInit?.lunar ?? birthInit;
+  const [calendar, setCalendar] = useState<'solar' | 'lunar'>(birthInit?.lunar ? 'lunar' : 'solar');
+  const [yearText, setYearText] = useState<string>(shown ? String(shown.year) : '');
+  const [month, setMonth] = useState<number>(shown?.month ?? 1);
+  const [day, setDay] = useState<number>(shown?.day ?? 1);
+  const [leap, setLeap] = useState<boolean>(birthInit?.lunar?.leap ?? false);
+  const [yearError, setYearError] = useState(false);
   const [gender, setGender] = useState<'M' | 'F' | null>(birthInit?.gender ?? null);
   const [genderMissing, setGenderMissing] = useState(false);
+
+  // Only real dates can be picked: the day list follows the month (and year,
+  // for 2월 in leap years, and for 29/30-day 음력 months). A day that no longer
+  // exists after a change snaps to the month's last day.
+  const yearNum = /^\d{4}$/.test(yearText) ? Number(yearText) : null;
+  const birthYearOk = yearNum !== null && yearNum >= FIRST_YEAR && yearNum <= currentYear;
+
+  // The Korean 만세력 data (~80 KB) loads only once someone picks 음력.
+  const [solarToLunar, setSolarToLunar] = useState<SolarToLunar | null>(null);
+  useEffect(() => {
+    if (calendar !== 'lunar' || solarToLunar) return;
+    let alive = true;
+    import('@fullstackfamily/manseryeok').then((m) => {
+      if (alive) setSolarToLunar(() => m.solarToLunar);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [calendar, solarToLunar]);
+  const lunarYear = useMemo(
+    () => (calendar === 'lunar' && solarToLunar && yearNum !== null && birthYearOk ? buildLunarYear(solarToLunar, yearNum) : null),
+    [calendar, solarToLunar, yearNum, birthYearOk],
+  );
+
+  const canLeap = lunarYear !== null && lunarYear.leapMonth === month;
+  const isLeap = canLeap && leap;
+  const maxDay =
+    calendar === 'lunar'
+      ? lunarYear ? lunarDaysInMonth(lunarYear, month, isLeap) : 30
+      : yearNum !== null && birthYearOk ? solarDaysInMonth(yearNum, month) : month === 2 ? 29 : solarDaysInMonth(2001, month);
+  const days = useMemo(() => Array.from({ length: maxDay }, (_, i) => i + 1), [maxDay]);
+  const dayShown = Math.min(day, maxDay);
 
   // Direct mode state — 4 pillars in 시주/일주/월주/년주 order
   const directInit = initial?.mode === 'direct' ? initial : null;
@@ -103,11 +149,21 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
 
   const handleBirthdaySubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!gender) {
-      setGenderMissing(true);
+    if (!birthYearOk) setYearError(true);
+    if (!gender) setGenderMissing(true);
+    if (yearNum === null || !birthYearOk || !gender) return;
+    if (calendar === 'lunar') {
+      if (!lunarYear) return; // 음력 data still loading; the next tap goes through
+      const lunar: LunarDate = { year: yearNum, month, day: dayShown, leap: isLeap };
+      const solar = lunarToSolar(lunarYear, lunar);
+      if (!solar) {
+        setYearError(true);
+        return;
+      }
+      onSubmit({ mode: 'birthday', ...solar, timeBranch: null, gender, lunar });
       return;
     }
-    onSubmit({ mode: 'birthday', year, month, day, timeBranch: null, gender });
+    onSubmit({ mode: 'birthday', year: yearNum, month, day: dayShown, timeBranch: null, gender });
   };
 
   // Validation: day/month/year pillars are required; hour is optional (empty = unknown).
@@ -135,7 +191,7 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
     });
   };
 
-  const ctaCopy = lang === 'ko' ? '나와 같은 사주 일주 가진 부자 찾기' : t.submit;
+  const ctaCopy = lang === 'ko' ? '부자 찾기' : t.submit;
 
   return (
     <form onSubmit={handleBirthdaySubmit} className="pt-0 pb-6 sm:pb-8">
@@ -144,7 +200,7 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
       <div className="text-center mt-4 sm:mt-6 mb-6 sm:mb-8 px-6">
         {lang === 'ko' ? (
           <h2 className="text-[22px] sm:text-[34px] font-medium tracking-tight text-gray-900 leading-tight">
-            나와 같은 사주 일주를<br />가진 부자 찾기
+            나와 일주가 같은<br />부자는 누구일까?
           </h2>
         ) : (
           <h2 className="text-[22px] sm:text-[34px] font-medium tracking-tight text-gray-900 leading-tight">
@@ -154,9 +210,9 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
         <p className="text-sm text-gray-500 mt-3 leading-relaxed">
           {lang === 'ko' ? (
             <>
-              생년월일을 알려주시면{' '}
+              일주는 태어난 날의 두 글자예요.{' '}
               <br className="sm:hidden" />
-              같은 일주의 부자를 찾아드려요
+              사주에서 나를 가장 잘 보여 줘요
             </>
           ) : t.matchSubhead}
         </p>
@@ -164,25 +220,60 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
 
       <div className="px-4 sm:px-8">
         <div className="max-w-xl mx-auto border border-gray-200 rounded-2xl p-5 sm:p-7 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
+          {/* 양력/음력 — the date is converted to 양력 before the saju math. */}
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <span className="text-[13px] font-medium text-gray-500">{lang === 'ko' ? '생년월일' : 'Birthday'}</span>
+            <div
+              role="radiogroup"
+              aria-label={lang === 'ko' ? '양력 음력' : 'Calendar'}
+              className="inline-flex rounded-xl border border-gray-200 p-0.5"
+            >
+              {([
+                ['solar', lang === 'ko' ? '양력' : 'Solar'],
+                ['lunar', lang === 'ko' ? '음력' : 'Lunar'],
+              ] as const).map(([value, label]) => {
+                const selected = calendar === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setCalendar(value)}
+                    className={`h-10 min-w-[60px] rounded-[10px] px-3 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 ${
+                      selected ? 'bg-gray-900 text-white' : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <label className="flex flex-col">
-              <span className="text-[11px] font-medium text-gray-500 mb-1.5">{t.year}</span>
-              <select
-                value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
-                className="h-11 px-3 text-sm text-gray-900 border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                {years.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
+              <span className={LABEL}>{t.year}</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="bday-year"
+                maxLength={4}
+                placeholder="예: 1990"
+                value={yearText}
+                aria-invalid={yearError}
+                onChange={(e) => {
+                  setYearText(e.target.value.replace(/\D/g, '').slice(0, 4));
+                  setYearError(false);
+                }}
+                className={`${FIELD} placeholder:text-gray-400 ${yearError ? 'border-red-300' : 'border-gray-200'}`}
+              />
             </label>
             <label className="flex flex-col">
-              <span className="text-[11px] font-medium text-gray-500 mb-1.5">{t.month}</span>
+              <span className={LABEL}>{t.month}</span>
               <select
                 value={month}
                 onChange={(e) => setMonth(Number(e.target.value))}
-                className="h-11 px-3 text-sm text-gray-900 border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={`${FIELD} border-gray-200`}
               >
                 {MONTHS.map((m) => (
                   <option key={m} value={m}>{m}</option>
@@ -190,23 +281,42 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
               </select>
             </label>
             <label className="flex flex-col">
-              <span className="text-[11px] font-medium text-gray-500 mb-1.5">{t.day}</span>
+              <span className={LABEL}>{t.day}</span>
               <select
-                value={day}
+                value={dayShown}
                 onChange={(e) => setDay(Number(e.target.value))}
-                className="h-11 px-3 text-sm text-gray-900 border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={`${FIELD} border-gray-200`}
               >
-                {DAYS.map((d) => (
+                {days.map((d) => (
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
             </label>
           </div>
-
+          {canLeap && (
+            <label className="mt-2 inline-flex min-h-10 items-center gap-2 text-[13px] text-gray-700">
+              <input
+                type="checkbox"
+                checked={leap}
+                onChange={(e) => setLeap(e.target.checked)}
+                className="h-4 w-4 accent-gray-900"
+              />
+              {lang === 'ko' ? `윤달 (윤${month}월)` : `Leap month (${month})`}
+            </label>
+          )}
+          {yearError && (
+            <p className="mt-1.5 text-[12px] text-red-500">
+              {lang === 'ko'
+                ? `태어난 해를 ${FIRST_YEAR}~${currentYear} 사이 숫자 4자리로 써 주세요`
+                : `Enter a 4-digit year between ${FIRST_YEAR} and ${currentYear}`}
+            </p>
+          )}
+          <div className="mb-4" />
           {/* 성별 — sets the direction of 대운 in the in-depth reading. */}
           <div className="mb-4" role="radiogroup" aria-label={lang === 'ko' ? '성별' : 'Gender'}>
-            <span className="block text-[11px] font-medium text-gray-500 mb-1.5">
+            <span className={`block ${LABEL}`}>
               {lang === 'ko' ? '성별' : 'Gender'}
+              {lang === 'ko' && <span className="font-normal"> · 대운 풀이에 써요</span>}
             </span>
             <div className="grid grid-cols-2 gap-2 sm:gap-3">
               {([
@@ -280,7 +390,7 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
                   placeholder="예: 갑자"
                   value={yearPillar}
                   onChange={(e) => setYearPillar(e.target.value)}
-                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 ${
                     yearShowError ? 'border-red-400' : 'border-gray-300'
                   }`}
                 />
@@ -294,7 +404,7 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
                   placeholder="예: 경인"
                   value={monthPillar}
                   onChange={(e) => setMonthPillar(e.target.value)}
-                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 ${
                     monthShowError ? 'border-red-400' : 'border-gray-300'
                   }`}
                 />
@@ -308,7 +418,7 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
                   placeholder="예: 병인"
                   value={dayPillar}
                   onChange={(e) => setDayPillar(e.target.value)}
-                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 ${
                     dayShowError ? 'border-red-400' : 'border-gray-300'
                   }`}
                 />
@@ -324,7 +434,7 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
                   onChange={(e) =>
                     setHourPillar(e.target.value === '' ? null : e.target.value)
                   }
-                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                  className={`px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-gray-900 ${
                     hourShowError ? 'border-red-400' : 'border-gray-300'
                   }`}
                 />

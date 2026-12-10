@@ -26,6 +26,7 @@ import { USD_TO_KRW, rewriteUsdToKrwInline } from '@/lib/usdToKrw';
 import { sanitizeSummaryText } from '@/lib/sanitizeSummary';
 import LockedMatchesGate from '../LockedMatchesGate';
 import DeepInterpretation from '../DeepInterpretation';
+import type { LunarDate } from '@/lib/saju/lunar';
 
 // ─── Copy & data helpers ────────────────────────────────────────────────────
 
@@ -118,7 +119,9 @@ function worthKo(netWorthB: number): string {
   return `${Math.round(eok).toLocaleString('ko-KR')}억`;
 }
 
-function birthLabel(birthday: string | undefined): string {
+function birthLabel(birthday: string | undefined, lunar?: LunarDate): string {
+  // Entered as 음력: show the date as typed (the math already used the 양력 one).
+  if (lunar) return `음력 ${lunar.year}.${lunar.leap ? '윤' : ''}${lunar.month}.${lunar.day}`;
   const m = birthday ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthday) : null;
   return m ? `양력 ${Number(m[1])}.${Number(m[2])}.${Number(m[3])}` : '';
 }
@@ -450,11 +453,13 @@ function ReadingSkeleton() {
 interface Props {
   me: SajuResult;
   userBirthday?: string;
+  /** The 음력 date as typed, when the birthday was entered as 음력. */
+  userLunar?: LunarDate;
   userGender?: 'M' | 'F';
   onReset?: () => void;
 }
 
-export default function MatchResultsV2({ me, userBirthday, userGender, onReset }: Props) {
+export default function MatchResultsV2({ me, userBirthday, userLunar, userGender, onReset }: Props) {
   const { people, loading } = useEnrichedPeople();
   const groups = useMemo(() => matchBillionaires(me, people), [me, people]);
 
@@ -507,7 +512,11 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
       seen.add(p.id);
       ordered.push(p);
     }
-    const koreanIdx = ordered.findIndex((p) => p.nationality === 'KR');
+    // People without a real photo go last, so slot 1 is never an initials tile
+    // when someone with a photo matches (the Korean pick follows the same rule).
+    const withPhoto = (p: EnrichedPerson) => Boolean(p.photoUrl) && !p.photoUrl.includes('ui-avatars.com');
+    ordered.sort((a, b) => Number(withPhoto(b)) - Number(withPhoto(a)));
+    const koreanIdx = ordered.findIndex((p) => p.nationality === 'KR' && withPhoto(p));
     if (koreanIdx > 0) ordered.unshift(...ordered.splice(koreanIdx, 1));
     return ordered.slice(0, 3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -626,7 +635,7 @@ export default function MatchResultsV2({ me, userBirthday, userGender, onReset }
         .map((s) => ({ ...s, body: noDash(s.body) }))
     : [];
   const moreCount = Math.max(myIljuCount - top3.length, 0);
-  const birth = birthLabel(userBirthday);
+  const birth = birthLabel(userBirthday, userLunar);
   const chartTitle = featured ? `나와 ${fName}의 사주` : '당신의 사주';
 
   const buttons = (
