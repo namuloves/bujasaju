@@ -40,7 +40,8 @@ const FONT = 'NotoSansKR';
 const INK = '#111827';
 const MUTED = '#6b7280';
 const FAINT = '#9ca3af';
-const ACCENT = '#4f46e5';
+// Black, white and gray only: the accent is the ink color.
+const ACCENT = '#111827';
 
 function font(file: string): Buffer {
   return fs.readFileSync(path.join(process.cwd(), 'public', 'fonts', file));
@@ -132,7 +133,7 @@ function Pillar({ p, size, isDay }: { p: PillarView; size: number; isDay: boolea
         gap: 8,
         padding: '12px 12px 10px',
         borderRadius: 26,
-        background: isDay ? 'rgba(79,70,229,0.07)' : 'transparent',
+        background: isDay ? '#f3f4f6' : 'transparent',
       }}
     >
       <div style={{ fontSize: 26, color: FAINT, display: 'flex' }}>{p.label}</div>
@@ -154,7 +155,7 @@ function Photo({ src, p, size, radius }: { src: string | null; p: EnrichedPerson
         src={src}
         width={size}
         height={size}
-        style={{ width: size, height: size, borderRadius: radius, objectFit: 'cover', border: '5px solid #fff', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
+        style={{ width: size, height: size, borderRadius: radius, objectFit: 'cover', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
       />
     );
   }
@@ -164,14 +165,13 @@ function Photo({ src, p, size, radius }: { src: string | null; p: EnrichedPerson
         width: size,
         height: size,
         borderRadius: radius,
-        background: 'linear-gradient(135deg,#c7d2fe,#a5b4fc)',
-        color: '#312e81',
+        background: 'linear-gradient(135deg,#e5e7eb,#d1d5db)',
+        color: '#374151',
         fontSize: Math.round(size * 0.4),
         fontWeight: 500,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        border: '5px solid #fff',
       }}
     >
       {initials(p)}
@@ -221,7 +221,7 @@ async function personCardV2(p: EnrichedPerson, title: string | null, bio: string
           height: '100%',
           display: 'flex',
           flexDirection: 'column',
-          background: 'linear-gradient(180deg, #eef0fb 0%, #e6e4f4 100%)',
+          background: 'linear-gradient(180deg, #f9fafb 0%, #f3f4f6 100%)',
           fontFamily: FONT,
           padding: `${PAD}px ${PAD}px 56px`,
         }}

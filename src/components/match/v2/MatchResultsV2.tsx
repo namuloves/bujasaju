@@ -195,7 +195,8 @@ const CARD = 'rounded-[18px] border border-gray-200 bg-white md:rounded-[20px]';
 const LIFT = 'transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(17,24,39,0.07)]';
 const BTN =
   'inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 text-base font-medium transition duration-150 hover:-translate-y-px active:translate-y-px active:scale-[.985] disabled:opacity-60';
-const BTN_PRIMARY = `${BTN} bg-[#1557c7] text-white`;
+// Charcoal like the site's other primary buttons (BirthdayForm, LockedMatchesGate): gray-900, hover gray-800.
+const BTN_PRIMARY = `${BTN} bg-gray-900 text-white hover:bg-gray-800`;
 const BTN_SECONDARY = `${BTN} border border-gray-300 bg-white text-gray-900`;
 const H2 = 'text-xl font-medium leading-snug tracking-tight';
 const H2_SEC = 'text-2xl font-medium leading-snug tracking-tight';
