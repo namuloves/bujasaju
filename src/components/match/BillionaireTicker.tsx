@@ -301,13 +301,13 @@ function Face({ person }: { person: EnrichedPerson }) {
   const rawSource = SOURCE_OVERRIDES[person.id] ?? person.company ?? person.source ?? '';
   const source = localizeLabel(rawSource);
   return (
-    <div className="shrink-0 w-[92px] sm:w-[124px] text-center">
+    <div className="shrink-0 w-[88px] sm:w-[104px] text-center">
       <img
         src={normalizePhotoUrl(person.photoUrl)}
         alt={display}
         loading="lazy"
         decoding="async"
-        className="w-[92px] h-[92px] sm:w-[124px] sm:h-[124px] object-cover rounded-2xl bg-gray-100"
+        className="w-[88px] h-[88px] sm:w-[104px] sm:h-[104px] object-cover rounded-2xl bg-gray-100"
       />
       <div className="mt-2 text-[12px] sm:text-[13px] font-medium text-gray-900 truncate">
         {display}
@@ -317,10 +317,10 @@ function Face({ person }: { person: EnrichedPerson }) {
           {source}
         </div>
       )}
-      <div
-        className="mt-0.5 text-[11px] sm:text-[12px] font-medium tracking-wide bg-clip-text text-transparent"
-        style={{ backgroundImage: STEM_GRADIENT[stem] }}
-      >
+      {/* Gray text that always reads, with the 오행 color as a small dot
+          (gradient text made 금 일주 light gray, about 2:1 on white). */}
+      <div className="mt-0.5 flex items-center justify-center gap-1 text-[11px] sm:text-[12px] font-medium tracking-wide text-gray-600">
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundImage: STEM_GRADIENT[stem] }} />
         {ilju}
       </div>
     </div>
@@ -333,7 +333,7 @@ export default function BillionaireTicker() {
 
   // Reserve vertical space while data is loading so the layout doesn't jump.
   if (ticker.length === 0) {
-    return <div className="h-[150px] sm:h-[180px]" aria-hidden="true" />;
+    return <div className="h-[168px] sm:h-[194px]" aria-hidden="true" />;
   }
 
   // Render the list twice for a seamless wrap-around when translating by -50%.
@@ -342,7 +342,7 @@ export default function BillionaireTicker() {
   return (
     <section
       aria-label="부자 일주 미리보기"
-      className="relative overflow-hidden py-3 sm:py-6"
+      className="relative overflow-hidden py-3 sm:py-4"
     >
       <div className="pointer-events-none absolute inset-y-0 left-0 w-[60px] sm:w-[160px] z-10 bg-gradient-to-r from-white to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 w-[60px] sm:w-[160px] z-10 bg-gradient-to-l from-white to-transparent" />
