@@ -212,7 +212,7 @@ export default function BirthdayForm({ initial, onSubmit }: Props) {
             <>
               일주는 태어난 날의 두 글자예요.{' '}
               <br className="sm:hidden" />
-              사주에서 나를 가장 잘 보여 줘요
+              사주에서 나를 가장 잘 보여 줘요.
             </>
           ) : t.matchSubhead}
         </p>
