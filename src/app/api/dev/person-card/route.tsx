@@ -229,7 +229,7 @@ async function personCardV2(p: EnrichedPerson, title: string | null, bio: string
         <div style={{ fontSize: 34, color: MUTED, display: 'flex', marginBottom: 32 }}>{label}</div>
 
         <div style={{ display: 'flex', gap: 44, alignItems: 'center' }}>
-          <Photo src={photo} p={p} size={PHOTO} radius={54} />
+          <Photo src={photo} p={p} size={PHOTO} radius={24} />
           <div style={{ display: 'flex', flexDirection: 'column', width: textW }}>
             <div
               style={{
