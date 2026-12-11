@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import type { EnrichedPerson } from '@/lib/saju/types';
 import { hasDeepBioSync, hasDeepBioV2Sync, loadDeepBioIndex } from '@/lib/deepBio';
 import { useLanguage } from '@/lib/i18n';
 import { USD_TO_KRW } from '@/lib/usdToKrw';
-
-const DeepBioModal = lazy(() => import('@/components/deep-bio/DeepBioModal'));
 
 /** Same fallback as PersonCard.tsx */
 function normalizePhotoUrl(url: string | undefined | null, name: string): string {
@@ -119,7 +117,6 @@ function CardInner({
 export default function MiniPersonCard({ person, categoryLabel, reserveLabelSpace }: Props) {
   const { lang } = useLanguage();
   const isKo = lang === 'ko';
-  const [showBio, setShowBio] = useState(false);
   const [, setBioIndexReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -140,23 +137,14 @@ export default function MiniPersonCard({ person, categoryLabel, reserveLabelSpac
             {categoryLabel || '\u00A0'}
           </p>
         )}
-        {/* Wrap the card in a real <Link> so search engines and users opening
-            a new tab (cmd-click, right-click) reach the canonical profile
-            page. Normal left-clicks are intercepted to preserve the overlay
-            UX. When there's no bio, render a plain div (no nav target). */}
+        {/* A plain click opens the full profile page. When there's no bio,
+            render a plain div (no nav target). */}
         {hasBio ? (
           <Link
             href={`/profile/${person.id}`}
-            // A plain click opens the overlay, never this route, so
-            // prefetching it only burned requests (and the rate limit) for
-            // every card scrolled past. See config.matcher in src/proxy.ts.
+            // Prefetching every card scrolled past burns requests (and the
+            // rate limit). See config.matcher in src/proxy.ts.
             prefetch={false}
-            onClick={(e) => {
-              // Let cmd/ctrl/shift/middle-click go through to full page.
-              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-              e.preventDefault();
-              setShowBio(true);
-            }}
             aria-label={`${shortName(person, isKo)} 사주 상세 보기`}
             className="relative rounded overflow-hidden bg-gray-100 cursor-pointer block"
           >
@@ -168,11 +156,6 @@ export default function MiniPersonCard({ person, categoryLabel, reserveLabelSpac
           </div>
         )}
       </div>
-      {showBio && (
-        <Suspense fallback={null}>
-          <DeepBioModal person={person} onClose={() => setShowBio(false)} />
-        </Suspense>
-      )}
     </>
   );
 }

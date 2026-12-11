@@ -1,14 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import type { EnrichedPerson } from '@/lib/saju/types';
 import { hasDeepBioSync, hasDeepBioV2Sync, loadDeepBioIndex } from '@/lib/deepBio';
 import { useLanguage } from '@/lib/i18n';
 import { USD_TO_KRW } from '@/lib/usdToKrw';
 import Portrait from '@/components/profile-v2/Portrait';
-
-const DeepBioModal = lazy(() => import('@/components/deep-bio/DeepBioModal'));
 
 /**
  * Card grid — shared by the curated sections and the filtered results so
@@ -48,7 +46,6 @@ interface Props {
 export default function CleanMiniCard({ person }: Props) {
   const { lang } = useLanguage();
   const isKo = lang === 'ko';
-  const [showBio, setShowBio] = useState(false);
   const [, setBioIndexReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -94,15 +91,10 @@ export default function CleanMiniCard({ person }: Props) {
       {hasBio ? (
         <Link
           href={`/profile/${person.id}`}
-          // A plain click opens the overlay, never this route, so
-          // prefetching it only burned requests (and the rate limit) for
-          // every card scrolled past. See config.matcher in src/proxy.ts.
+          // A plain click opens the full profile page. Prefetching every
+          // card scrolled past burns requests (and the rate limit). See
+          // config.matcher in src/proxy.ts.
           prefetch={false}
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-            e.preventDefault();
-            setShowBio(true);
-          }}
           aria-label={`${name} 사주 상세 보기`}
           className="group block"
         >
@@ -112,11 +104,6 @@ export default function CleanMiniCard({ person }: Props) {
         <div className="group block" aria-disabled="true">
           {body}
         </div>
-      )}
-      {showBio && (
-        <Suspense fallback={null}>
-          <DeepBioModal person={person} onClose={() => setShowBio(false)} />
-        </Suspense>
       )}
     </>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useDeferredValue, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useDeferredValue, type ReactNode } from 'react';
 import { useEnrichedPeople, getUniqueNationalities, getUniqueIndustries, getIljusGroupedByStem } from '@/lib/data/enriched';
 import CURATED_SECTIONS, { isMissingOhaeng } from '@/components/browse/curatedSections';
 import type { OHaeng } from '@/lib/saju/types';
@@ -45,6 +45,9 @@ const ACTIVE_FILTER_KEYS: (keyof Filters)[] = [
   'nationality', 'industry', 'industryExclude',
   'gender', 'wealthOrigin', 'missingOhaeng',
 ];
+
+/** Filter keys kept in the URL, plus the search text. */
+const URL_FILTER_KEYS: (keyof Filters)[] = [...ACTIVE_FILTER_KEYS, 'search'];
 
 function countActiveFilters(f: Filters): number {
   return ACTIVE_FILTER_KEYS.filter((k) => f[k]).length;
@@ -123,13 +126,14 @@ export default function CleanBrowseView({ nav }: Props = {}) {
   const [filters, setFilters] = useState<Filters>(defaultFilters);
 
   // Deep links from profile pages ("같은 경신 일주 부자 → 더 보기") arrive as
-  // /?tab=browse&ilju=경신. Read the filter keys once on mount; the view
-  // otherwise owns its state and doesn't write back to the URL.
+  // /?tab=browse&ilju=경신. Read the filter keys and the search once on mount.
+  // Cards open the full profile page, so the search and filters are written
+  // back to the URL (below): the back button then returns to the same results.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const next: Partial<Filters> = {};
-    for (const key of ACTIVE_FILTER_KEYS) {
+    for (const key of URL_FILTER_KEYS) {
       const v = params.get(key);
       if (v) (next as Record<string, string>)[key] = v;
     }
@@ -138,6 +142,26 @@ export default function CleanBrowseView({ nav }: Props = {}) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (Object.keys(next).length > 0) setFilters((f) => ({ ...f, ...next }));
   }, []);
+  // Mirror the search and filters into the URL with replaceState, so no extra
+  // history entries are added. Skips the first run, which would only drop the
+  // deep-link params before the mount read above has applied them.
+  const urlWriteReady = useRef(false);
+  useEffect(() => {
+    if (!urlWriteReady.current) {
+      urlWriteReady.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      for (const key of URL_FILTER_KEYS) {
+        const v = filters[key];
+        if (v) url.searchParams.set(key, v);
+        else url.searchParams.delete(key);
+      }
+      if (url.href !== window.location.href) window.history.replaceState(null, '', url.href);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [filters]);
   const [visibleCount, setVisibleCount] = useState(FLAT_PAGE_SIZE);
 
   const deferredFilters = useDeferredValue(filters);
