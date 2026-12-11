@@ -15,7 +15,7 @@ function normalizePhotoUrl(url: string | undefined | null, name: string): string
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&size=200&background=random&bold=true`;
   }
   let normalized = url;
-  if (normalized.startsWith('/')) normalized = `https:${normalized}`;
+  if (normalized.startsWith('//')) normalized = `https:${normalized}`;
   if (normalized.startsWith('http://')) normalized = normalized.replace(/^http:/, 'https:');
   // Wikimedia hotlinks get blocked by browser ORB — proxy them through our API.
   if (normalized.includes('upload.wikimedia.org/')) {

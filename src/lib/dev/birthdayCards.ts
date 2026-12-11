@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import type { CheonGan, EnrichedPerson, JiJi, Ju, OHaeng } from '@/lib/saju/types';
 import { STEM_TO_OHAENG, BRANCH_TO_OHAENG, getBongi } from '@/lib/saju/constants';
 import { getSipSin } from '@/lib/saju/tenGods';
@@ -172,6 +174,18 @@ function sniffImageType(b: Buffer): 'image/jpeg' | 'image/png' | 'image/gif' | n
 export async function photoDataUrl(p: EnrichedPerson): Promise<string | null> {
   let url = p.photoUrl;
   if (!url) return null;
+  if (url.startsWith('/') && !url.startsWith('//')) {
+    // Our own file under public/, such as the illustrated avatars in /avatars/b/.
+    try {
+      const file = path.join(process.cwd(), 'public', path.normalize(url).replace(/^([/\\])+/, ''));
+      if (!file.startsWith(path.join(process.cwd(), 'public') + path.sep)) return null;
+      const buf = await fs.promises.readFile(file);
+      const mime = file.endsWith('.png') ? 'image/png' : 'image/jpeg';
+      return `data:${mime};base64,${buf.toString('base64')}`;
+    } catch {
+      return null;
+    }
+  }
   if (url.startsWith('//')) url = `https:${url}`;
   if (url.startsWith('http://')) url = url.replace(/^http:/, 'https:');
   if (url.includes('ui-avatars.com')) return null;

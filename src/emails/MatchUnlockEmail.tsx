@@ -248,7 +248,11 @@ export default function MatchUnlockEmail({ ilju, matches, origin = 'https://buja
             const subtitle = p.companyKo || p.source || p.industry || '';
             const meta = [country, subtitle].filter(Boolean).join(' · ');
             const photoSrc = p.photoUrl
-              ? (p.photoUrl.startsWith('//') ? `https:${p.photoUrl}` : p.photoUrl)
+              ? p.photoUrl.startsWith('//')
+                ? `https:${p.photoUrl}`
+                : p.photoUrl.startsWith('/')
+                  ? `https://bujasaju.com${p.photoUrl}`
+                  : p.photoUrl
               : `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name)}&size=120&background=random&bold=true`;
             const profileUrl = `${origin}/profile/${p.id}`;
             // Bio: prefer Korean, fall back to English. The server route

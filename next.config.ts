@@ -47,8 +47,8 @@ const nextConfig: NextConfig = {
     '/family': ['./private-data/enriched-billionaires.json'],
     '/family/[slug]': ['./private-data/enriched-billionaires.json'],
     // Internal marketing tool (오늘 태어난 부자 cards).
-    '/api/dev/birthday-card': ['./private-data/enriched-billionaires.json', './public/fonts/**'],
-    '/api/dev/person-card': ['./private-data/enriched-billionaires.json', './public/fonts/**'],
+    '/api/dev/birthday-card': ['./private-data/enriched-billionaires.json', './public/fonts/**', './public/avatars/**'],
+    '/api/dev/person-card': ['./private-data/enriched-billionaires.json', './public/fonts/**', './public/avatars/**'],
     '/dev/birthday-cards': ['./private-data/enriched-billionaires.json'],
   },
   images: {

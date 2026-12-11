@@ -274,7 +274,7 @@ function pickTickerPeople(all: EnrichedPerson[]): EnrichedPerson[] {
 
 function normalizePhotoUrl(url: string): string {
   let n = url;
-  if (n.startsWith('/')) n = `https:${n}`;
+  if (n.startsWith('//')) n = `https:${n}`;
   if (n.startsWith('http://')) n = n.replace(/^http:/, 'https:');
   // Wikipedia images go through our proxy to avoid CSP / hotlink issues.
   if (n.includes('upload.wikimedia.org/')) {
