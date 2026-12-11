@@ -17,13 +17,11 @@ import { LoadingSpinner, EmptyBioState, ko } from '@/components/deep-bio/DeepBio
 import DeepBioContent from '@/components/deep-bio/DeepBioContent';
 import ProfileWall from '@/components/paywall/ProfileWall';
 import DaewoonStrip from '@/components/profile/DaewoonStrip';
-import CompareWithUser from '@/components/profile/CompareWithUser';
 import ProfileHeroV2 from './ProfileHeroV2';
 import SajuChartCardV2 from './SajuChartCardV2';
 import BackgroundV2 from './BackgroundV2';
 import { SajuReadingV2, DaeunReadingList, startAgeFromReading } from './SajuReadingV2';
 import { SECTION } from './sections';
-import { useVisitorHasSaju } from './useVisitorHasSaju';
 import type { useProfileBio } from './useProfileBio';
 
 interface Props {
@@ -45,7 +43,6 @@ export default function ProfileBodyV2({ person, bioRead, displayName, lang, anch
       || ko(lang, person.bio, person.bioKo)
       || person.bioKo
     : null;
-  const visitorHasSaju = useVisitorHasSaju();
   const anchor = (id: string) => (anchors ? id : undefined);
 
   const knownFor = bio?.personalTraits
@@ -61,20 +58,13 @@ export default function ProfileBodyV2({ person, bioRead, displayName, lang, anch
     <>
       <ProfileHeroV2 person={person} bio={bio} displayName={displayName} knownFor={knownFor} lang={lang} />
 
-      {/* Comparison with the visitor's own chart — quiz-takers only. The
-          "내 사주 입력하기" CTA for everyone else is paused; remove the
-          `visitorHasSaju &&` to bring it back (button style). */}
-      {person.saju && visitorHasSaju && (
-        <div className="mt-6">
-          <CompareWithUser person={person} ctaStyle="button" />
-        </div>
-      )}
-
       <SajuChartCardV2
         id={anchor(SECTION.saju)}
         person={person}
         displayName={displayName}
-        showChart={!visitorHasSaju}
+        // Everyone sees this person's own chart. The side-by-side comparison
+        // with the visitor's chart (CompareWithUser) is off on profiles.
+        showChart
         oneLine={reading?.oneLineKo}
         lang={lang}
       />

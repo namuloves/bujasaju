@@ -6,8 +6,7 @@ import SajuTableV2 from './SajuTableV2';
 interface Props {
   person: EnrichedPerson;
   displayName: string;
-  /** Show the four pillars. Off for quiz-takers, who see this chart inside
-   *  the comparison card instead. */
+  /** Show the four-pillar table. */
   showChart: boolean;
   /** One-line summary from the reading, shown beside the chart on desktop. */
   oneLine?: string;
