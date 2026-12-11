@@ -58,13 +58,12 @@ export default function ProfileBodyV2({ person, bioRead, displayName, lang, anch
     <>
       <ProfileHeroV2 person={person} bio={bio} displayName={displayName} knownFor={knownFor} lang={lang} />
 
+      {/* Everyone sees this person's own chart. The side-by-side comparison
+          with the visitor's chart (CompareWithUser) is off on profiles. */}
       <SajuChartCardV2
         id={anchor(SECTION.saju)}
         person={person}
         displayName={displayName}
-        // Everyone sees this person's own chart. The side-by-side comparison
-        // with the visitor's chart (CompareWithUser) is off on profiles.
-        showChart
         oneLine={reading?.oneLineKo}
         lang={lang}
       />

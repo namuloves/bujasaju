@@ -43,31 +43,31 @@ export default function SajuTableV2({ pillars }: Props) {
     { key: 'year', label: '年', ju: pillars.year },
   ];
 
-  const grid = 'grid grid-cols-[3.25rem_repeat(4,minmax(0,1fr))] gap-x-1.5';
+  const grid = 'grid grid-cols-[3.5rem_repeat(4,minmax(0,1fr))] gap-x-2';
   const rowLabel = 'text-[11px] text-gray-500 flex items-center';
   const textCell = 'text-[12px] text-gray-700 text-center py-1.5';
-  const empty = <span className="text-gray-300">–</span>;
+  const empty = <span className="text-gray-200">–</span>;
 
   const charTile = (char: string, hanja: string, oh: OHaeng, yang: boolean) => (
     <div
-      className="relative h-14 rounded-lg flex items-center justify-center gap-0.5 text-white shadow-sm"
+      className="relative h-16 rounded-lg flex items-center justify-center gap-1 text-white shadow-sm"
       style={{ backgroundImage: gradient[oh] }}
     >
-      <span className="text-[22px] leading-none font-medium">{char}</span>
-      <span className="text-[15px] leading-none opacity-90">{hanja}</span>
+      <span className="text-[24px] leading-none font-medium">{char}</span>
+      <span className="text-[16px] leading-none opacity-90">{hanja}</span>
       <span className="absolute right-1.5 bottom-1 text-[10px] leading-none opacity-90">
         {yang ? '+' : '-'}{oh}
       </span>
     </div>
   );
   const emptyTile = (
-    <div className="h-14 rounded-lg border border-dashed border-gray-200 flex items-center justify-center text-gray-300">
-      –
+    <div className="h-16 rounded-lg border border-dashed border-gray-200 flex items-center justify-center text-[11px] text-gray-400">
+      미상
     </div>
   );
 
   return (
-    <div className="w-full max-w-[22rem] mx-auto">
+    <div className="w-full max-w-[28rem]">
       {/* Column heads */}
       <div className={`${grid} mb-1.5`}>
         <span />
