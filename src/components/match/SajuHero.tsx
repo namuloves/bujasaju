@@ -10,7 +10,7 @@ import { readPalette, gradientFor, subscribeToColorChanges } from '@/components/
 // Subscribe to live color overrides from the ColorPicker dev panel. Falls back
 // to the default palette baked into ColorPicker (DEFAULT_PALETTE) when no
 // overrides are set, so production renders are unaffected.
-function useOhaengGradient(): Record<OHaeng, string> {
+export function useOhaengGradient(): Record<OHaeng, string> {
   const [palette, setPalette] = useState(() => readPalette());
   useEffect(() => {
     const onChange = () => setPalette(readPalette());

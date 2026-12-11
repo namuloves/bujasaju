@@ -1,7 +1,7 @@
 'use client';
 
-import type { CheonGan, EnrichedPerson } from '@/lib/saju/types';
-import { HeroPillar } from '@/components/match/SajuHero';
+import type { EnrichedPerson } from '@/lib/saju/types';
+import SajuTableV2 from './SajuTableV2';
 
 interface Props {
   person: EnrichedPerson;
@@ -20,7 +20,6 @@ interface Props {
 export default function SajuChartCardV2({ person, displayName, showChart, oneLine, lang, id }: Props) {
   if (!person.saju || (!showChart && !oneLine)) return null;
   const { saju } = person;
-  const ilgan = saju.saju.day.stem as CheonGan;
 
   return (
     <section id={id} className="scroll-mt-20 mt-6 rounded-2xl bg-white border border-gray-200 px-4 sm:px-6 py-5 sm:py-6">
@@ -30,13 +29,8 @@ export default function SajuChartCardV2({ person, displayName, showChart, oneLin
             <h2 className="text-sm font-medium text-gray-900 mb-4 text-center">
               {lang === 'ko' ? `${displayName}의 사주` : `${displayName}'s Saju`}
             </h2>
-            <div className="flex justify-center gap-2 sm:gap-2.5">
-              <HeroPillar label="時" ju={saju.saju.hour} ilgan={ilgan} />
-              <HeroPillar label="日" ju={saju.saju.day} ilgan={ilgan} isDayPillar />
-              <HeroPillar label="月" ju={saju.saju.month} ilgan={ilgan} />
-              <HeroPillar label="年" ju={saju.saju.year} ilgan={ilgan} />
-            </div>
-            <p className="text-[12px] text-gray-600 text-center mt-3">
+            <SajuTableV2 pillars={saju.saju} />
+            <p className="text-[12px] text-gray-600 text-center mt-4">
               {saju.ilju}일주 · {saju.wolji}월지 · {saju.gyeokguk}
             </p>
             {!saju.saju.hour && (
@@ -46,6 +40,11 @@ export default function SajuChartCardV2({ person, displayName, showChart, oneLin
                   : 'Birth time is not public, so the hour pillar is omitted.'}
               </p>
             )}
+            <p className="text-[11px] text-gray-400 text-center mt-1">
+              {lang === 'ko'
+                ? '12운성은 일간 기준, 12신살은 연지 기준(연주는 일지 기준)'
+                : '12 stages from the day stem; 12 sinsal from the year branch (day branch for the year pillar)'}
+            </p>
           </div>
         )}
         {oneLine && (
