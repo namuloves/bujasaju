@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState, useDeferredValue, type ReactNode } from 'react';
 import { useEnrichedPeople, getUniqueNationalities, getUniqueIndustries, getIljusGroupedByStem } from '@/lib/data/enriched';
 import CURATED_SECTIONS, { isMissingOhaeng } from '@/components/browse/curatedSections';
@@ -10,6 +11,7 @@ import { useLanguage } from '@/lib/i18n';
 import CleanSection from './CleanSection';
 import CleanMiniCard from './CleanMiniCard';
 import CleanInlineFilters from './CleanInlineFilters';
+import { ArrowRightIcon } from './NavigationIcons';
 import { matchesSearch } from "./searchAliases";
 
 interface Props {
@@ -212,6 +214,15 @@ export default function CleanBrowseView({ nav }: Props = {}) {
       {nav?.(filters.search, (v) => updateFilters({ ...filters, search: v }), people.length)}
 
       <main className="max-w-6xl mx-auto px-6 pt-6 pb-24">
+      <div className="mb-3 flex justify-end">
+        <Link
+          href="/browse-clean/all"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-gray-200 px-4 text-sm font-medium text-gray-700 transition-colors hover:border-gray-400 hover:text-gray-950"
+        >
+          {isKo ? '전체 인물 보기' : 'View all profiles'}
+          <ArrowRightIcon className="shrink-0" />
+        </Link>
+      </div>
       <CleanInlineFilters
         filters={filters}
         onChange={updateFilters}

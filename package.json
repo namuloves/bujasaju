@@ -2,8 +2,14 @@
   "name": "bujasaju-temp",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "apps/mobile",
+    "packages/saju"
+  ],
   "scripts": {
     "dev": "next dev",
+    "mobile": "npm run start --workspace @bujasaju/mobile --",
+    "mobile:readings": "node scripts/build-mobile-ilju.mjs",
     "prebake": "tsx scripts/prebake-saju.ts",
     "deep-bio-index": "tsx scripts/build-deep-bio-index.ts",
     "build": "tsx scripts/check-korean-style.ts && tsx scripts/prebake-saju.ts && tsx scripts/build-deep-bio-index.ts && tsx scripts/build-search-index.ts && next build",
@@ -13,6 +19,7 @@
     "check:ko": "tsx scripts/check-korean-style.ts"
   },
   "dependencies": {
+    "@bujasaju/saju": "0.0.0",
     "@fullstackfamily/manseryeok": "^1.0.8",
     "@next/third-parties": "^16.2.6",
     "@react-email/components": "^1.0.12",

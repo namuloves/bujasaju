@@ -11,6 +11,7 @@ import {
   Section,
   Text,
 } from '@react-email/components';
+import { getProfilePhotoCredit, PROFILE_PHOTO_PLACEHOLDER } from '@/lib/data/profile-photo';
 import { USD_TO_KRW } from '@/lib/usdToKrw';
 
 /**
@@ -247,9 +248,10 @@ export default function MatchUnlockEmail({ ilju, matches, origin = 'https://buja
             // more specific than industry.
             const subtitle = p.companyKo || p.source || p.industry || '';
             const meta = [country, subtitle].filter(Boolean).join(' · ');
-            const photoSrc = p.photoUrl
-              ? (p.photoUrl.startsWith('//') ? `https:${p.photoUrl}` : p.photoUrl)
-              : `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name)}&size=120&background=random&bold=true`;
+            const photoUrl = getProfilePhotoCredit(p.photoUrl)
+              ? PROFILE_PHOTO_PLACEHOLDER
+              : p.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name)}&size=120&background=random&bold=true`;
+            const photoSrc = photoUrl.startsWith('/avatars/') ? `${origin}${photoUrl}` : photoUrl.replace(/^\/\//, 'https://');
             const profileUrl = `${origin}/profile/${p.id}`;
             // Bio: prefer Korean, fall back to English. The server route
             // composes a 2-4 sentence paragraph (bioKo + deep-bio) before

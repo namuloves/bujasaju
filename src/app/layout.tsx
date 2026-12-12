@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import "@/styles/pretendard/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 import { LanguageProvider } from "@/lib/i18n";
 import Footer from "@/components/Footer";
 import DevTools from "@/components/dev/DevTools";
+import VercelAnalytics from "@/components/VercelAnalytics";
+import { ANALYTICS_OPT_OUT_SCRIPT, GA_MEASUREMENT_ID } from "@/lib/analyticsOptOut";
 
 /** True only on the production deployment (bujasaju.com). Vercel sets
  *  VERCEL_ENV to 'production' | 'preview' | 'development'; local `next dev`
@@ -76,14 +77,18 @@ export default function RootLayout({
               Both are lazy chunks — nothing ships to regular visitors. */}
           <DevTools />
         </LanguageProvider>
-        <Analytics />
+        {/* Owner opt-out (?notrack=1). A plain inline <script> so it runs
+            while the HTML is parsed, before GA and Vercel Analytics load.
+            See lib/analyticsOptOut.ts. */}
+        <script dangerouslySetInnerHTML={{ __html: ANALYTICS_OPT_OUT_SCRIPT }} />
+        <VercelAnalytics />
         {/* GA4 via @next/third-parties: handles SPA navigation page_view
             events automatically and avoids the next/script hydration race
             that left dataLayer with only [["js"], ["config"]] entries.
             Production only: preview deployments and local dev (including
             automated screenshot runs) used to be counted as real visitors —
             on 2026-11-26 they made active users look ~2-3x higher. */}
-        {IS_PRODUCTION && <GoogleAnalytics gaId="G-75TZ2JD6DS" />}
+        {IS_PRODUCTION && <GoogleAnalytics gaId={GA_MEASUREMENT_ID} />}
       </body>
       {/* Google AdSense.
        *

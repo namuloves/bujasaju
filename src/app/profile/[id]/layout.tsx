@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { getEnrichedPersonById } from '@/lib/data/enriched-server';
 import { getDeepBioV2ById } from '@/lib/data/deep-bio-server';
+import { getProfilePhotoCredit, PROFILE_PHOTO_PLACEHOLDER } from '@/lib/data/profile-photo';
 import { hasStructuredReading } from '@/lib/deepBio';
 import {
   UNLOCK_COOKIE,
@@ -19,9 +20,10 @@ interface Props {
 const SITE_URL = 'https://bujasaju.com';
 
 function normalizePhotoForSchema(url: string | undefined | null): string | undefined {
-  if (!url) return undefined;
+  if (!url || url === PROFILE_PHOTO_PLACEHOLDER || getProfilePhotoCredit(url)) return undefined;
   if (url.startsWith('//')) return `https:${url}`;
   if (url.startsWith('http://')) return url.replace(/^http:/, 'https:');
+  if (url.startsWith('/avatars/')) return `${SITE_URL}${url}`;
   return url;
 }
 
@@ -211,9 +213,8 @@ export default async function ProfileLayout({ params, children }: Props) {
   // the free sample, and the JSON-LD below is emitted either way so a walled
   // page still carries its structured data.
   //
-  // NOTE: the cookie can only be *written* in a Route Handler or Server
-  // Action, not while rendering. The counter is therefore advanced by
-  // proxy.ts on navigation; here we only read it and decide.
+  // The deep-bio POST records an actual read. Checking here keeps the
+  // standalone wall available without charging a view for Next.js prefetches.
   const cookieStore = await cookies();
   const unlocked = cookieStore.get(UNLOCK_COOKIE)?.value === '1';
   const viewedIds = parseViewedIds(cookieStore.get(VIEWS_COOKIE)?.value);

@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from '@/lib/i18n';
 import type { EnrichedPerson } from '@/lib/saju/types';
-import type { DeepBio } from '@/lib/deepBio';
-import { fetchDeepBio } from '@/lib/deepBio';
+import { openDeepBio, type DeepBioAccess } from '@/lib/deepBio';
 import { LoadingSpinner, EmptyBioState, ko } from './DeepBioTabs';
 import DeepBioContent from './DeepBioContent';
+import ProfileWall from '../paywall/ProfileWall';
 import { GYEOKGUK_NAMES, getBongi } from '@/lib/saju/constants';
 import { getSipSin } from '@/lib/saju/tenGods';
 import type { CheonGan, JiJi, SajuResult } from '@/lib/saju/types';
@@ -79,36 +79,46 @@ interface Props {
   userSaju?: SajuResult;
 }
 
-function useIsDesktop() {
-  const [desktop, setDesktop] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)');
-    setDesktop(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setDesktop(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
-  return desktop;
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+function subscribeToDesktop(listener: () => void) {
+  const query = window.matchMedia(DESKTOP_QUERY);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
 }
 
 /** Responsive deep bio modal: bottom sheet on mobile, centered modal on desktop. */
 export default function DeepBioModal({ person, onClose, userSaju }: Props) {
   const { lang } = useLanguage();
-  const isDesktop = useIsDesktop();
-  const [bio, setBio] = useState<DeepBio | null>(null);
-  const [loading, setLoading] = useState(true);
+  const isDesktop = useSyncExternalStore(subscribeToDesktop, () => window.matchMedia(DESKTOP_QUERY).matches, () => false);
+  const [result, setResult] = useState<{ id: string; access: DeepBioAccess | 'error' } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [visible, setVisible] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragY, setDragY] = useState(0);
   const dragStartY = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const access = result?.id === person.id ? result.access : null;
+  const bio = access && access !== 'error' && access.status === 'full' ? access.bio : null;
 
   useEffect(() => {
-    fetchDeepBio(person.id).then(data => {
-      setBio(data);
-      setLoading(false);
-    });
-  }, [person.id]);
+    let active = true;
+    openDeepBio(person.id).then(
+      (access) => { if (active) setResult({ id: person.id, access }); },
+      () => { if (active) setResult({ id: person.id, access: 'error' }); },
+    );
+    return () => { active = false; };
+  }, [person.id, attempt]);
+
+  async function resumeReading() {
+    const full = await openDeepBio(person.id);
+    if (full.status !== 'full') throw new Error('Could not open unlocked profile');
+    setResult({ id: person.id, access: full });
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+      scrollRef.current.focus({ preventScroll: true });
+    }
+  }
 
   // Animate in
   useEffect(() => {
@@ -117,6 +127,11 @@ export default function DeepBioModal({ person, onClose, userSaju }: Props) {
     });
   }, []);
 
+  const handleClose = useCallback(() => {
+    setVisible(false);
+    setTimeout(onClose, 300);
+  }, [onClose]);
+
   // Close on Escape
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -124,18 +139,13 @@ export default function DeepBioModal({ person, onClose, userSaju }: Props) {
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, []);
+  }, [handleClose]);
 
   // Prevent body scroll
   useEffect(() => {
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = ''; };
   }, []);
-
-  const handleClose = useCallback(() => {
-    setVisible(false);
-    setTimeout(onClose, 300);
-  }, [onClose]);
 
   const handleBackdropClick = useCallback((e: React.MouseEvent) => {
     if (e.target === e.currentTarget) handleClose();
@@ -168,6 +178,42 @@ export default function DeepBioModal({ person, onClose, userSaju }: Props) {
   const displayName = lang === 'ko' ? (person.nameKo || person.name) : person.name;
   const { saju } = person;
   const hanja = GYEOKGUK_NAMES[saju.gyeokguk] || '';
+  const preview = access && access !== 'error' && access.status === 'locked' ? access.preview : null;
+  const previewText = preview
+    ? ko(lang, preview.excerpt, preview.excerptKo) || ko(lang, person.bio, person.bioKo) || preview.excerptKo
+    : null;
+
+  const readingPlaceholder = preview ? (
+    <div className="mx-auto max-w-xl space-y-5 px-5 pb-10 pt-3">
+      {previewText && (
+        <section>
+          <h3 className="mb-2 text-sm font-medium text-gray-900">{lang === 'ko' ? '미리보기' : 'Profile preview'}</h3>
+          <p className="text-sm leading-relaxed text-gray-700">{previewText}</p>
+        </section>
+      )}
+      <ProfileWall personName={displayName} onUnlocked={resumeReading} />
+    </div>
+  ) : access === 'error' ? (
+    <div className="space-y-3 px-5 py-12 text-center text-sm">
+      <p role="alert" className="text-gray-600">
+        {lang === 'ko' ? '상세 프로필을 불러오지 못했어요.' : 'The profile could not load.'}
+      </p>
+      <button
+        type="button"
+        className="font-medium text-gray-900 underline"
+        onClick={() => {
+          setResult(null);
+          setAttempt((current) => current + 1);
+        }}
+      >
+        {lang === 'ko' ? '다시 시도하기' : 'Try again'}
+      </button>
+    </div>
+  ) : access ? (
+    <EmptyBioState lang={lang} />
+  ) : (
+    <LoadingSpinner />
+  );
 
   const sajuContent = (
     <div className="space-y-6">
@@ -466,19 +512,16 @@ export default function DeepBioModal({ person, onClose, userSaju }: Props) {
       {isDesktop ? (
         /* ---- Desktop: centered modal ---- */
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={displayName}
           className={`bg-white rounded-2xl flex flex-col overflow-hidden shadow-2xl transition-all duration-300 ease-out w-[75vw] max-w-[1100px] h-[92vh] max-h-[92vh] ${
             visible ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
           }`}
         >
           {header}
-          <div ref={scrollRef} className="flex-1 overflow-y-auto">
-            {loading ? (
-              <LoadingSpinner />
-            ) : !bio ? (
-              <div className="p-6 pb-10">
-                <EmptyBioState lang={lang} />
-              </div>
-            ) : (
+          <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto">
+            {!bio ? readingPlaceholder : (
               <div className="px-8 pb-12 pt-2 space-y-8">
                 {/* Top row: 사주 차트 (left, fit-to-content) + 한눈에 보는 정보 (right, fills remaining) */}
                 <section className="flex gap-16 items-start">
@@ -620,6 +663,9 @@ export default function DeepBioModal({ person, onClose, userSaju }: Props) {
       ) : (
         /* ---- Mobile: bottom sheet ---- */
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={displayName}
           className={`absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl flex flex-col overflow-hidden h-[98dvh] max-h-[98dvh] ${
             !dragging ? 'transition-transform duration-300 ease-out' : ''
           }`}
@@ -637,14 +683,8 @@ export default function DeepBioModal({ person, onClose, userSaju }: Props) {
 
           {header}
 
-          <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain">
-            {loading ? (
-              <LoadingSpinner />
-            ) : !bio ? (
-              <div className="p-5 pb-10">
-                <EmptyBioState lang={lang} />
-              </div>
-            ) : (
+          <div ref={scrollRef} tabIndex={-1} className="flex-1 overflow-y-auto overscroll-contain">
+            {!bio ? readingPlaceholder : (
               <div className="p-5 pb-10">
                 <DeepBioContent bio={bio} person={person} userSaju={userSaju} lang={lang} mobileHeader={mobileSajuChart}  />
               </div>

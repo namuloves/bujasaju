@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['[::1]'],
+  transpilePackages: ['@bujasaju/saju'],
   // Year the bundle was built. Pages are prerendered, so anything that needs
   // "the current year" must render this on the server and only switch to the
   // real clock after hydration (see src/lib/useCurrentYear.ts).
@@ -27,6 +28,12 @@ const nextConfig: NextConfig = {
   // files are missing from the serverless bundle and every bio 404s IN
   // PRODUCTION ONLY — local dev reads straight from the working tree and
   // looks perfectly fine. Verify on a preview deploy, not just localhost.
+  outputFileTracingExcludes: {
+    '/api/mobile/people': [
+      './private-data/deep-bios/*.json',
+      './private-data/deep-bios-v2/*.json',
+    ],
+  },
   outputFileTracingIncludes: {
     '/api/deep-bio/[id]': ['./private-data/deep-bios/**', './private-data/deep-bios-v2/**'],
     '/api/saju-deep-summary': ['./private-data/deep-bios/**', './private-data/deep-bios-v2/**'],
@@ -35,6 +42,17 @@ const nextConfig: NextConfig = {
       './private-data/enriched-billionaires.json',
     ],
     '/api/people': ['./private-data/enriched-billionaires.json'],
+    '/api/mobile/today': [
+      './private-data/enriched-billionaires.json',
+      './private-data/deep-bios/*.json',
+      './private-data/deep-bios-v2/*.json',
+    ],
+    '/api/mobile/people': ['./private-data/enriched-billionaires.json'],
+    '/api/mobile/people/\\[id\\]': [
+      './private-data/enriched-billionaires.json',
+      './private-data/deep-bios/*.json',
+      './private-data/deep-bios-v2/*.json',
+    ],
     '/api/people/bios': ['./private-data/enriched-billionaires.json'],
     '/api/search': ['./private-data/enriched-billionaires.json'],
     '/profile/[id]': [

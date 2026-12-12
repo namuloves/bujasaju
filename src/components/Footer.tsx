@@ -21,8 +21,8 @@ export default function Footer() {
             <a href="/browse-clean" className="hover:text-gray-900 transition-colors">
               부자 사주 둘러보기
             </a>
-            <Link href="/family" className="hover:text-gray-900 transition-colors">
-              재벌가 사주
+            <Link href="/browse-clean/all" className="hover:text-gray-900 transition-colors">
+              전체 인물 보기
             </Link>
             <a href="/about" className="hover:text-gray-900 transition-colors">
               소개

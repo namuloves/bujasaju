@@ -14,7 +14,7 @@ function normalizePhotoUrl(url: string | undefined | null, name: string): string
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&size=400&background=f3f4f6&color=9ca3af&bold=true`;
   }
   let normalized = url;
-  if (normalized.startsWith('/')) normalized = `https:${normalized}`;
+  if (normalized.startsWith('//')) normalized = `https:${normalized}`;
   if (normalized.startsWith('http://')) normalized = normalized.replace(/^http:/, 'https:');
   if (normalized.includes('upload.wikimedia.org/')) {
     return `/api/wiki-image?url=${encodeURIComponent(normalized)}`;

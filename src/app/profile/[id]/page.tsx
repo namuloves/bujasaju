@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n';
 import { useEnrichedPeople } from '@/lib/data/enriched';
-import type { DeepBio } from '@/lib/deepBio';
-import { fetchDeepBio } from '@/lib/deepBio';
+import { getProfilePhotoCredit, PROFILE_PHOTO_PLACEHOLDER } from '@/lib/data/profile-photo';
+import { openDeepBio, type DeepBioAccess } from '@/lib/deepBio';
 import { LoadingSpinner, EmptyBioState, ko } from '@/components/deep-bio/DeepBioTabs';
 import DeepBioContent from '@/components/deep-bio/DeepBioContent';
 import { HeroPillar } from '@/components/match/SajuHero';
+import ProfileWall from '@/components/paywall/ProfileWall';
 import DaewoonStrip from '@/components/profile/DaewoonStrip';
 import CompareWithUser from '@/components/profile/CompareWithUser';
 import RelatedPeople from '@/components/profile/RelatedPeople';
@@ -41,35 +42,55 @@ function formatNetWorth(netWorthB: number, isKo: boolean): string {
 }
 
 export default function ProfilePage() {
-  const params = useParams();
+  const { id } = useParams<{ id: string }>();
+  return <ProfileReading key={id} personId={id} />;
+}
+
+type BioState = DeepBioAccess | { status: 'loading' | 'error' };
+
+const noSubscription = () => () => {};
+
+function readSavedSaju(): boolean {
+  try {
+    return Boolean(localStorage.getItem('bujasaju.matchInput'));
+  } catch {
+    return false;
+  }
+}
+
+function ProfileReading({ personId }: { personId: string }) {
   const router = useRouter();
   const { lang } = useLanguage();
   const { people, loading: peopleLoading } = useEnrichedPeople();
-  const [bio, setBio] = useState<DeepBio | null>(null);
-  const [bioLoading, setBioLoading] = useState(true);
+  const [bioState, setBioState] = useState<BioState>({ status: 'loading' });
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [failedPortraitUrl, setFailedPortraitUrl] = useState<string>();
 
-  const personId = params.id as string;
   const person = people.find(p => p.id === personId);
+  const hasPerson = Boolean(person);
+  const bio = bioState.status === 'full' ? bioState.bio : null;
 
-  // Visitor saju presence — when set, CompareWithUser renders BOTH charts
-  // (visitor + person) side by side, so the standalone person chart below
-  // becomes redundant. We hydrate from localStorage on mount and use the
-  // flag to hide the duplicate. Browse-only visitors keep seeing it.
-  const [visitorHasSaju, setVisitorHasSaju] = useState(false);
-  useEffect(() => {
-    try {
-      setVisitorHasSaju(!!localStorage.getItem('bujasaju.matchInput'));
-    } catch {
-      setVisitorHasSaju(false);
-    }
-  }, []);
+  // CompareWithUser displays both charts when a visitor has saved their saju.
+  const visitorHasSaju = useSyncExternalStore(noSubscription, readSavedSaju, () => false);
 
   useEffect(() => {
-    fetchDeepBio(personId).then(data => {
-      setBio(data);
-      setBioLoading(false);
-    });
-  }, [personId]);
+    if (!hasPerson) return;
+    let active = true;
+    openDeepBio(personId)
+      .then((access) => {
+        if (active) setBioState(access);
+      })
+      .catch(() => {
+        if (active) setBioState({ status: 'error' });
+      });
+    return () => { active = false; };
+  }, [hasPerson, personId, loadAttempt]);
+
+  async function loadUnlockedBio() {
+    const access = await openDeepBio(personId);
+    if (access.status !== 'full') throw new Error('Could not open unlocked profile');
+    setBioState(access);
+  }
 
   // Full-page loading
   if (peopleLoading) {
@@ -92,6 +113,13 @@ export default function ProfilePage() {
   }
 
   const displayName = lang === 'ko' ? (person.nameKo || person.name) : person.name;
+  const photoCredit = person.photoUrl !== failedPortraitUrl ? getProfilePhotoCredit(person.photoUrl) : undefined;
+  const excerpt = bioState.status === 'locked'
+    ? ko(lang, bioState.preview.excerpt, bioState.preview.excerptKo)
+      || ko(lang, person.bio, person.bioKo)
+      || bioState.preview.excerptKo
+    : null;
+  const showProfileTools = bioState.status !== 'locked' && bioState.status !== 'loading';
 
   const knownFor = bio?.personalTraits
     ? ko(lang, bio.personalTraits.knownFor, bio.personalTraits.knownForKo)
@@ -140,7 +168,7 @@ export default function ProfilePage() {
           <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-200 shrink-0">
             <img
               src={normalizePhotoUrl(person.photoUrl, person.name)}
-              alt={person.name}
+              alt=""
               className="w-full h-full object-cover"
               onError={(e) => {
                 const target = e.target as HTMLImageElement;
@@ -177,16 +205,25 @@ export default function ProfilePage() {
             <div className="w-32 h-40 sm:w-48 sm:h-60 rounded-2xl overflow-hidden bg-gray-200 shadow-lg">
               <img
                 src={normalizePhotoUrl(person.photoUrl, person.name)}
-                alt={person.name}
+                alt={person.photoUrl === PROFILE_PHOTO_PLACEHOLDER ? '' : person.name}
                 // Largest image above the fold — ask the browser to fetch it first.
                 fetchPriority="high"
                 className="w-full h-full object-cover"
                 onError={(e) => {
+                  setFailedPortraitUrl(person.photoUrl ?? undefined);
                   const target = e.target as HTMLImageElement;
                   target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name)}&size=400&background=random&bold=true`;
                 }}
               />
             </div>
+            {photoCredit && (
+              <p className="mt-2 w-32 text-[11px] leading-snug text-gray-600 sm:w-48">
+                <a href={photoCredit.url} className="underline underline-offset-2">{photoCredit.text}</a>
+                {' · '}
+                <a href={photoCredit.license.url} className="underline underline-offset-2">{photoCredit.license.text}</a>
+                {photoCredit.cropped && (lang === 'ko' ? ' · 인물 부분 발췌' : ' · Cropped')}
+              </p>
+            )}
           </div>
 
           {/* Bio info */}
@@ -293,7 +330,7 @@ export default function ProfilePage() {
             shows how it relates to this person's. Renders a CTA if the user
             hasn't entered theirs yet. Placed above the chart so the personal
             connection lands before the abstract analysis. */}
-        {person.saju && (
+        {showProfileTools && person.saju && (
           <div className="mt-6">
             <CompareWithUser person={person} />
           </div>
@@ -303,7 +340,7 @@ export default function ProfilePage() {
             their saju. Quiz-takers already see this same chart inside
             CompareWithUser above (alongside their own), so showing it again
             here would just duplicate the same information. */}
-        {person.saju && !visitorHasSaju && (
+        {showProfileTools && person.saju && !visitorHasSaju && (
           <section className="mt-8 sm:mt-10 rounded-2xl bg-gray-50 border border-gray-100 px-4 sm:px-6 py-5 sm:py-6">
             <h2 className="text-sm font-medium text-gray-900 mb-4 text-center">
               {lang === 'ko' ? `${displayName}의 사주` : `${displayName}'s Saju`}
@@ -349,7 +386,7 @@ export default function ProfilePage() {
         {/* 대운 strip — 10-year luck periods. Needs birthday + gender, both
             of which the enriched data set carries. Component handles its own
             loading/error states (silently hides if data is missing). */}
-        {person.birthday && person.gender && (
+        {showProfileTools && person.birthday && person.gender && (
           <section className="mt-6">
             <DaewoonStrip person={person} />
           </section>
@@ -357,13 +394,30 @@ export default function ProfilePage() {
 
         {/* Bio sections — single-scroll layout with right-edge floating nav */}
         <div className="mt-10">
-          {bioLoading ? (
-            <LoadingSpinner />
-          ) : !bio ? (
-            <EmptyBioState lang={lang} />
-          ) : (
-            <DeepBioContent bio={bio} person={person} lang={lang} />
+          {bioState.status === 'loading' && <LoadingSpinner />}
+          {bioState.status === 'missing' && <EmptyBioState lang={lang} />}
+          {bioState.status === 'error' && (
+            <div className="py-6 text-center text-sm text-gray-600">
+              <p role="alert">{lang === 'ko' ? '분석을 불러오지 못했어요.' : 'Could not load this profile.'}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setBioState({ status: 'loading' });
+                  setLoadAttempt((attempt) => attempt + 1);
+                }}
+                className="mt-2 font-medium text-gray-900 underline underline-offset-4"
+              >
+                {lang === 'ko' ? '다시 불러오기' : 'Retry loading profile'}
+              </button>
+            </div>
           )}
+          {bioState.status === 'locked' && (
+            <div className="space-y-4">
+              {excerpt && <p className="text-sm leading-relaxed text-gray-600">{excerpt}</p>}
+              <ProfileWall personName={displayName} onUnlocked={loadUnlockedBio} />
+            </div>
+          )}
+          {bio && <DeepBioContent bio={bio} person={person} lang={lang} />}
         </div>
 
         {/* Where next — same 일주 / same field. Sits after the bio so it's the

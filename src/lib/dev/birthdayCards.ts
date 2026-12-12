@@ -2,6 +2,7 @@ import type { CheonGan, EnrichedPerson, JiJi, Ju, OHaeng } from '@/lib/saju/type
 import { STEM_TO_OHAENG, BRANCH_TO_OHAENG, getBongi } from '@/lib/saju/constants';
 import { getSipSin } from '@/lib/saju/tenGods';
 import { getAllEnrichedPeople, getEnrichedPersonById } from '@/lib/data/enriched-server';
+import { getProfilePhotoCredit, PROFILE_PHOTO_PLACEHOLDER } from '@/lib/data/profile-photo';
 import { USD_TO_KRW } from '@/lib/usdToKrw';
 
 // Mirrors DEFAULT_PALETTE in components/dev/ColorPicker.tsx (a 'use client'
@@ -171,7 +172,7 @@ function sniffImageType(b: Buffer): 'image/jpeg' | 'image/png' | 'image/gif' | n
 
 export async function photoDataUrl(p: EnrichedPerson): Promise<string | null> {
   let url = p.photoUrl;
-  if (!url) return null;
+  if (!url || url === PROFILE_PHOTO_PLACEHOLDER || getProfilePhotoCredit(url)) return null;
   if (url.startsWith('//')) url = `https:${url}`;
   if (url.startsWith('http://')) url = url.replace(/^http:/, 'https:');
   if (url.includes('ui-avatars.com')) return null;

@@ -97,7 +97,9 @@ export function computeSaju(input: MatchInput): SajuResult {
       minute,
       0,
     );
-    return calculateSaju(date, { includeHour: hasHour });
+    // A legacy hour/minute is a clock reading, so correct it for summer
+    // time and longitude. A picked 시지 already names the hour; leave it.
+    return calculateSaju(date, { includeHour: hasHour, koreanClock: branch === null });
   }
   // Direct mode — synthesize a SajuResult from the 4 user-entered pillars.
   // Each pillar is a 2-char 갑자 string (stem + branch). The hour pillar is
