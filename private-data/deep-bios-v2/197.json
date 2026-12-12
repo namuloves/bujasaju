@@ -160,16 +160,27 @@
     }
   ],
   "wealthHistory": [
-    { "year": 2021, "netWorth": 3.6 },
-    { "year": 2024, "netWorth": 2.9 },
-    { "year": 2025, "netWorth": 14.0 }
+    {
+      "year": 2021,
+      "netWorth": 3.6
+    },
+    {
+      "year": 2024,
+      "netWorth": 2.9
+    },
+    {
+      "year": 2025,
+      "netWorth": 14.0
+    }
   ],
   "quotes": [
     "I love burning the short sellers.",
     "The West has a superior way of living and organizing itself."
   ],
   "books": {
-    "authored": ["The Technological Republic (2025, with Nicholas Zamiska)"],
+    "authored": [
+      "The Technological Republic (2025, with Nicholas Zamiska)"
+    ],
     "recommended": []
   },
   "personalTraits": {

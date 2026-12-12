@@ -178,10 +178,22 @@
     }
   ],
   "wealthHistory": [
-    { "year": 2018, "netWorth": 2.5 },
-    { "year": 2022, "netWorth": 3.0 },
-    { "year": 2025, "netWorth": 8.0 },
-    { "year": 2026, "netWorth": 15.1 }
+    {
+      "year": 2018,
+      "netWorth": 2.5
+    },
+    {
+      "year": 2022,
+      "netWorth": 3.0
+    },
+    {
+      "year": 2025,
+      "netWorth": 8.0
+    },
+    {
+      "year": 2026,
+      "netWorth": 15.1
+    }
   ],
   "quotes": [],
   "books": {

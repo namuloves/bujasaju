@@ -337,6 +337,25 @@ cd "/Volumes/moona cloud/CODE/sajubuja" && rm -rf _to_delete && git push origin 
 
 ---
 
+## 7-1. 1일생 생일 검증 (2026-12)
+
+`birthday`가 `MM-01`인 484명을 Wikidata와 대조했습니다. 결과 전체는 `research-reports/2026-12-first-of-month-birthday-check.csv`에 있습니다.
+
+- 1일이 실제 생일로 확인된 사람: 40명
+- 날짜가 틀린 사람: 82명. 이 중 출처가 확실한 52명을 고쳤습니다 (`billionaires.json` 수정 후 `prebake-saju.ts`로 재계산).
+- 공개 기록에도 일자가 없는 사람: 91명 (1일은 자리표시자)
+- Wikidata로 확인 불가: 271명
+
+고친 52명은 일주가 전부 바뀌었습니다. 그래서 딥바이오에서 예전 사주 기준으로 쓴 글을 지웠습니다.
+
+- 손으로 쓴 풀이 2명을 지움: 박찬구(3342, 1948-08-13), 김호연(3473, 1955-04-29). 새 사주로 다시 써야 합니다.
+- 레거시 `sajuConnection` 20명을 지움.
+- `careerTimeline`, `turningPoints`의 "OO 일주의 ... 일간이" 문구를 지움.
+
+아직 남은 것: 매칭이 애매해서 보류한 사람(톰 브라운, 차이하오위, 샘 맥캔들리시, 이동채 등)과 확인 불가 271명.
+
+---
+
 ## 8. 미해결 / 하면 좋은 것
 
 - `/privacy`, `/terms` 페이지에 `<CleanNav />` 헤더 추가 (`/about`은 이미 함)
