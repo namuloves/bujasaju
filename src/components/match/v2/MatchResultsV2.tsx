@@ -566,7 +566,19 @@ export default function MatchResultsV2({ me, userBirthday, userLunar, userGender
 
   const [gateOpen, setGateOpen] = useState(false);
   const [deepOpen, setDeepOpen] = useState(false);
+  // 풀이 전문: desktop shows one panel under the 5-card row (openRead);
+  // mobile expands each card in place, several can stay open (openReads).
   const [openRead, setOpenRead] = useState<number | null>(null);
+  const [openReads, setOpenReads] = useState<Set<number>>(() => new Set());
+  const toggleRead = (i: number) => {
+    setOpenRead((cur) => (cur === i ? null : i));
+    setOpenReads((cur) => {
+      const next = new Set(cur);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+  };
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -818,27 +830,59 @@ export default function MatchResultsV2({ me, userBirthday, userLunar, userGender
           <section id="reading" className="mt-4">
             <h2 className={`${H2_SEC} mb-3.5 md:mb-4`}>풀이 전문</h2>
             <div className="grid gap-2 md:grid-cols-5 md:gap-3">
-              {reads.map((s, i) => (
-                <button
-                  key={s.title}
-                  type="button"
-                  onClick={() => setOpenRead(openRead === i ? null : i)}
-                  aria-expanded={openRead === i}
-                  className={`${CARD} ${LIFT} flex items-center justify-between gap-3.5 px-5 py-4 text-left md:flex-col md:items-stretch md:justify-start md:gap-1.5 md:p-5 ${openRead === i ? 'border-gray-400' : ''}`}
-                >
-                  <span className="min-w-0">
-                    <span className="flex items-center justify-between">
-                      <span className="block text-base font-medium leading-snug md:text-lg">{s.title}</span>
-                      <ChevronRight className="hidden text-gray-600 md:block" />
-                    </span>
-                    <span className="mt-0.5 line-clamp-2 block text-base leading-normal text-gray-700">{firstSentences(s.body, 1)}</span>
-                  </span>
-                  <ChevronRight className="shrink-0 text-gray-600 md:hidden" />
-                </button>
-              ))}
+              {reads.map((s, i) => {
+                const lead = firstSentences(s.body, 1);
+                const rest = s.body.trim().slice(lead.length).trim();
+                const expanded = openReads.has(i);
+                const panelId = `reading-${i}`;
+                return (
+                  <div
+                    key={s.title}
+                    className={`${CARD} ${LIFT} ${openRead === i ? 'md:border-gray-400' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleRead(i)}
+                      aria-expanded={expanded}
+                      aria-controls={panelId}
+                      className="flex w-full items-start justify-between gap-3.5 px-5 py-4 text-left md:h-full md:flex-col md:items-stretch md:justify-start md:gap-1.5 md:p-5"
+                    >
+                      <span className="min-w-0">
+                        <span className="flex items-center justify-between">
+                          <span className="block text-base font-medium leading-snug md:text-lg">{s.title}</span>
+                          <ChevronRight className="hidden text-gray-600 md:block" />
+                        </span>
+                        <span
+                          // No `block` next to line-clamp-2: it overrides the clamp's
+                          // display and the preview then shows every line.
+                          className={`mt-0.5 text-base leading-[1.65] text-gray-700 md:leading-normal ${expanded ? 'block md:line-clamp-2' : 'line-clamp-2'}`}
+                        >
+                          {lead}
+                        </span>
+                      </span>
+                      <ChevronRight
+                        className={`mt-[3px] shrink-0 text-gray-600 transition-transform duration-300 motion-reduce:transition-none md:hidden ${expanded ? 'rotate-90' : ''}`}
+                      />
+                    </button>
+                    {rest && (
+                      <div
+                        id={panelId}
+                        aria-hidden={!expanded}
+                        // -mt-2 when open: the rest reads as the next paragraph
+                        // of the lead, not a separate block 16px away.
+                        className={`grid transition-[grid-template-rows,margin-top] duration-300 ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none md:hidden ${expanded ? '-mt-2 grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                      >
+                        <div className="min-h-0 overflow-hidden">
+                          <p className="whitespace-pre-line px-5 pb-5 pr-[50px] text-base leading-[1.65] text-gray-700">{rest}</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             {openRead !== null && reads[openRead] && (
-              <div className={`${CARD} mt-3 p-5 md:p-7`}>
+              <div className={`${CARD} mt-3 hidden p-5 md:block md:p-7`}>
                 <h3 className="text-lg font-medium">{reads[openRead].title}</h3>
                 <p className="mt-2 whitespace-pre-line text-base leading-[1.7] text-gray-700">{reads[openRead].body}</p>
               </div>
