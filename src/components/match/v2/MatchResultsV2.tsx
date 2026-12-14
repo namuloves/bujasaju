@@ -683,7 +683,7 @@ export default function MatchResultsV2({ me, userBirthday, userLunar, userGender
               <div className="flex flex-col items-center text-center md:flex-row md:items-start md:gap-6 md:text-left">
                 <Link
                   href={`/profile/${featured.id}`}
-                  className="group block h-[164px] w-full shrink-0 overflow-hidden rounded-xl bg-gray-100 md:h-[200px] md:w-[160px]"
+                  className="group block aspect-[4/5] w-[180px] shrink-0 overflow-hidden rounded-xl bg-gray-100 md:w-[160px]"
                 >
                   <Photo person={featured} alt={`${fName} 사진`} />
                 </Link>
