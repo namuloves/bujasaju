@@ -94,8 +94,10 @@ export default function ShareButtons({ title, shareText, variant = 'hero' }: Pro
   }, []);
 
   // The Kakao SDK used to load on every page from the root layout. It is
-  // only needed here, so it now loads with this component, during browser
-  // idle time. onReady fires once the script is loaded — and again on every
+  // only needed here, so it now loads with this component, right after
+  // hydration. (It used to wait for browser idle time, which on phones could
+  // leave the SDK missing when someone tapped 카카오톡 right away, so the tap
+  // only copied the link.) onReady fires once the script is loaded — and again on every
   // remount if it's already cached — so no polling is needed.
   const initKakao = () => {
     const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
@@ -166,7 +168,12 @@ export default function ShareButtons({ title, shareText, variant = 'hero' }: Pro
     const imageUrl = `${origin}/opengraph-image`;
     const kakaoUrl = withShareUtm(shareUrl, 'kakao');
 
-    if (k?.Share) {
+    // If the SDK script has loaded but onReady hasn't run init yet (or ran
+    // before the key was available), init here, synchronously, so the click
+    // still opens KakaoTalk instead of throwing "Kakao is not initialized".
+    if (k && !k.isInitialized()) initKakao();
+
+    if (k?.Share && k.isInitialized()) {
       k.Share.sendDefault({
         objectType: 'feed',
         content: {
@@ -219,7 +226,7 @@ export default function ShareButtons({ title, shareText, variant = 'hero' }: Pro
       <Script
         src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js"
         crossOrigin="anonymous"
-        strategy="lazyOnload"
+        strategy="afterInteractive"
         onReady={initKakao}
       />
       {title && (
