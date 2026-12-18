@@ -62,11 +62,6 @@ export default function RelatedPeople({ person, people }: Props) {
       {sameIlju.length > 0 && (
         <Row
           title={isKo ? `같은 ${person.saju.ilju} 일주 부자` : `Also ${person.saju.ilju} day pillar`}
-          hint={
-            isKo
-              ? '일주가 같을 확률은 60분의 1 — 기질의 뼈대를 공유하는 사람들'
-              : '1-in-60 odds — people who share the same core temperament'
-          }
           href={`/?tab=browse&ilju=${encodeURIComponent(person.saju.ilju)}`}
           people={sameIlju}
           isKo={isKo}
