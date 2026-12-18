@@ -10,11 +10,12 @@
  *
  * The chart puts my four pillars and the featured person's four pillars in
  * one grid: a character in the same place in both charts is solid with a
- * ring, every other one is a light tint, an unknown hour is "?".
+ * ring, every other one is a light tint. An unknown hour hides the 시주 column.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import Script from 'next/script';
 import { useEnrichedPeople } from '@/lib/data/enriched';
 import { matchBillionaires } from '@/lib/saju/match';
 import { STEM_TO_OHAENG, BRANCH_TO_OHAENG } from '@/lib/saju/constants';
@@ -231,6 +232,9 @@ const COLS: Array<{ key: PillarKey; name: string }> = [
 ];
 const CHART_ROW =
   'grid grid-cols-[44px_repeat(4,minmax(0,1fr))] items-center gap-x-1.5 md:grid-cols-[64px_repeat(4,minmax(0,1fr))] md:gap-x-2';
+// Same row with the 시주 column dropped, for when a birth hour is unknown.
+const CHART_ROW_NO_HOUR =
+  'grid grid-cols-[44px_repeat(3,minmax(0,1fr))] items-center gap-x-1.5 md:grid-cols-[64px_repeat(3,minmax(0,1fr))] md:gap-x-2';
 const RING = `0 0 0 2px #f9fafb, 0 0 0 4px ${ACCENT}`;
 
 function Tile({ ch, oh, mode }: { ch: string; oh: OHaeng | null; mode: 'match' | 'soft' | 'solid' | 'none' }) {
@@ -261,7 +265,19 @@ function Tile({ ch, oh, mode }: { ch: string; oh: OHaeng | null; mode: 'match' |
   );
 }
 
-function ChartRows({ who, saju, other }: { who: string; saju: Pillars; other: Pillars | null }) {
+function ChartRows({
+  who,
+  saju,
+  other,
+  cols,
+  row,
+}: {
+  who: string;
+  saju: Pillars;
+  other: Pillars | null;
+  cols: typeof COLS;
+  row: string;
+}) {
   const cell = (ju: Ju | null, theirs: Ju | null, part: 'stem' | 'branch') => {
     if (!ju) return <Tile ch="?" oh={null} mode="none" />;
     const ch = part === 'stem' ? ju.stem : ju.branch;
@@ -272,17 +288,17 @@ function ChartRows({ who, saju, other }: { who: string; saju: Pillars; other: Pi
   };
   return (
     <>
-      <div className={CHART_ROW}>
+      <div className={row}>
         <span className="truncate text-[13px] font-medium text-gray-900">{who}</span>
-        {COLS.map((c) => (
+        {cols.map((c) => (
           <div key={c.key} className="flex justify-center py-[3px]">
             {cell(saju[c.key], other ? other[c.key] : null, 'stem')}
           </div>
         ))}
       </div>
-      <div className={CHART_ROW}>
+      <div className={row}>
         <span />
-        {COLS.map((c) => (
+        {cols.map((c) => (
           <div key={c.key} className="flex justify-center py-[3px]">
             {cell(saju[c.key], other ? other[c.key] : null, 'branch')}
           </div>
@@ -296,6 +312,8 @@ function ChartRows({ who, saju, other }: { who: string; saju: Pillars; other: Pi
 function CompareChart({ me, featured, featuredName }: { me: SajuResult; featured: EnrichedPerson | null; featuredName: string }) {
   const other = featured ? featured.saju.saju : null;
   const missingHour = !me.saju.hour || (other !== null && !other.hour);
+  const cols = missingHour ? COLS.filter((c) => c.key !== 'hour') : COLS;
+  const row = missingHour ? CHART_ROW_NO_HOUR : CHART_ROW;
   return (
     <div>
       <div
@@ -303,9 +321,9 @@ function CompareChart({ me, featured, featuredName }: { me: SajuResult; featured
         aria-label={featured ? `나와 ${featuredName}의 사주 원국 비교` : '내 사주 원국'}
         className="rounded-[14px] bg-gray-50 px-2.5 pb-3 pt-2.5 md:rounded-2xl md:px-4 md:pb-4 md:pt-3.5"
       >
-        <div className={`${CHART_ROW} pb-1`}>
+        <div className={`${row} pb-1`}>
           <span />
-          {COLS.map((c) => (
+          {cols.map((c) => (
             <span
               key={c.key}
               className={`whitespace-nowrap text-center text-[13px] font-medium md:text-sm ${c.key === 'day' ? 'text-[#1557c7]' : 'text-gray-600'}`}
@@ -314,25 +332,20 @@ function CompareChart({ me, featured, featuredName }: { me: SajuResult; featured
             </span>
           ))}
         </div>
-        <ChartRows who="나" saju={me.saju} other={other} />
+        <ChartRows who="나" saju={me.saju} other={other} cols={cols} row={row} />
         {other && (
           <>
             <div className="my-2 h-px bg-gray-200" />
-            <ChartRows who={featuredName} saju={other} other={me.saju} />
+            <ChartRows who={featuredName} saju={other} other={me.saju} cols={cols} row={row} />
           </>
         )}
       </div>
-      {(other || missingHour) && (
-        <div className="mt-2.5 flex justify-between gap-2 text-[13px] text-gray-600">
-          {other ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded" style={{ background: OH_COLOR.화, boxShadow: `0 0 0 1.5px #fff, 0 0 0 3px ${ACCENT}` }} />
-              같은 자리, 같은 글자
-            </span>
-          ) : (
-            <span />
-          )}
-          {missingHour && <span>? 태어난 시간 모름</span>}
+      {other && (
+        <div className="mt-2.5 flex gap-2 text-[13px] text-gray-600">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded" style={{ background: OH_COLOR.화, boxShadow: `0 0 0 1.5px #fff, 0 0 0 3px ${ACCENT}` }} />
+            같은 자리, 같은 글자
+          </span>
         </div>
       )}
     </div>
@@ -621,13 +634,38 @@ export default function MatchResultsV2({ me, userBirthday, userLunar, userGender
     }
   }, []);
 
-  // Kakao: use the SDK when something on the page has loaded it, else fall
-  // back to copying the link so the button never does nothing.
+  // Kakao: this page loads the SDK itself (the <Script> below) and inits it
+  // on ready. Nothing else on the page loads it, so before this the button
+  // only ever copied the link. The handler stays synchronous so the tap's
+  // user activation reaches sendDefault; if the SDK isn't there yet, copy.
+  const initKakao = useCallback(() => {
+    const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
+    const k = window.Kakao;
+    if (key && k && !k.isInitialized()) k.init(key);
+  }, []);
+
   const handleKakao = useCallback(() => {
-    const k = (window as unknown as { Kakao?: { Share?: { sendScrap: (o: { requestUrl: string }) => void } } }).Kakao;
-    if (k?.Share) k.Share.sendScrap({ requestUrl: window.location.href });
-    else void handleCopy();
-  }, [handleCopy]);
+    const k = window.Kakao;
+    if (k && !k.isInitialized()) initKakao();
+    if (k?.Share && k.isInitialized()) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('utm_source', 'kakao');
+      url.searchParams.set('utm_medium', 'share');
+      const link = { mobileWebUrl: url.toString(), webUrl: url.toString() };
+      k.Share.sendDefault({
+        objectType: 'feed',
+        content: {
+          title: '세상은 넓고 부자는 많다!',
+          description: '내 사주랑 비슷한 부자는? 부자사주에서 확인해 보세요',
+          imageUrl: `${window.location.origin}/opengraph-image`,
+          link,
+        },
+        buttons: [{ title: '나도 확인해 보기', link }],
+      });
+      return;
+    }
+    void handleCopy();
+  }, [handleCopy, initKakao]);
 
   if (loading && people.length === 0) {
     return <div className="py-16 text-center text-sm text-gray-500">부자 데이터를 불러오는 중…</div>;
@@ -666,6 +704,12 @@ export default function MatchResultsV2({ me, userBirthday, userLunar, userGender
   return (
     <div className="mx-auto w-full max-w-[1200px] px-0 pb-12 text-gray-900 md:pb-16">
       <style>{ENTER_CSS}</style>
+      <Script
+        src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js"
+        crossOrigin="anonymous"
+        strategy="afterInteractive"
+        onReady={initKakao}
+      />
 
       {onReset && (
         <div className="mb-2 flex justify-end">
